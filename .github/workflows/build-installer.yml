@@ -29,7 +29,7 @@ jobs:
       company_name: ${{ steps.resolve.outputs.company_name }}
       bundle_id: ${{ steps.resolve.outputs.bundle_id }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Resolve plugin name and metadata
         id: resolve
@@ -79,7 +79,7 @@ jobs:
       COMPANY_NAME: ${{ needs.resolve.outputs.company_name }}
       BUNDLE_ID: ${{ needs.resolve.outputs.bundle_id }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
 
@@ -171,7 +171,7 @@ jobs:
       COMPANY_NAME: ${{ needs.resolve.outputs.company_name }}
       BUNDLE_ID: ${{ needs.resolve.outputs.bundle_id }}
     steps:
-      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           submodules: recursive
 
@@ -266,7 +266,7 @@ jobs:
           name: ${{ needs.resolve.outputs.plugin_name }}-Installer-Windows
 
       - name: Create Release
-        uses: softprops/action-gh-release@718ea10b132b3b2eba29c1007bb80653f286566b  # v3.0.1
+        uses: softprops/action-gh-release@3d0d9888cb7fd7b750713d6e236d1fcb99157228  # v3.0.2
         with:
           name: ${{ needs.resolve.outputs.display_name }} ${{ needs.resolve.outputs.version }}
           body: |
