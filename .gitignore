@@ -22,3 +22,6 @@ node_modules/
 # Claude Code local state
 .claude/projects/
 .claude/settings.local.json
+
+# Local MCP config (copy from .mcp.example.json if you want the JUCE Docs server)
+.mcp.json
