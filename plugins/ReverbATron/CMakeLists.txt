@@ -1,8 +1,9 @@
 cmake_minimum_required(VERSION 3.22)
 project(ReverbATron VERSION 1.0.1)
 
-# Add JUCE from the shared submodule at repo root
-add_subdirectory(../../JUCE JUCE)
+# Find JUCE (the submodule if present, otherwise a shared pinned download)
+# and set PLUGIN_AUTO_INSTALL. See juce-setup.cmake at the repo root.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../juce-setup.cmake)
 
 # Define the plugin target
 juce_add_plugin(ReverbATron
@@ -16,7 +17,7 @@ juce_add_plugin(ReverbATron
     NEEDS_MIDI_INPUT         FALSE
     NEEDS_MIDI_OUTPUT        FALSE
     IS_MIDI_EFFECT           FALSE
-    COPY_PLUGIN_AFTER_BUILD  TRUE
+    COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}
 )
 
 # Generate JuceHeader.h
