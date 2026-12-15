@@ -30,7 +30,7 @@ set(VPB_JUCE_SHA256  "7aa768568c3949545ffcc31ebd1c2be36f3ea7757662e1d014f7355378
 
 set(VPB_ROOT "${CMAKE_CURRENT_LIST_DIR}")
 
-# ---- Auto-install switch ---------------------------------------------------
+# Auto-install switch
 if(APPLE)
     set(_vpb_auto_install_default ON)
 else()
@@ -40,7 +40,7 @@ option(PLUGIN_AUTO_INSTALL
        "Copy the built plugin into this computer's plugin folders (Mac default ON, elsewhere OFF)"
        ${_vpb_auto_install_default})
 
-# ---- JUCE --------------------------------------------------------------------
+# JUCE
 if(EXISTS "${VPB_ROOT}/JUCE/CMakeLists.txt")
     message(STATUS "Using JUCE from ${VPB_ROOT}/JUCE")
     add_subdirectory("${VPB_ROOT}/JUCE" "${CMAKE_BINARY_DIR}/JUCE")
@@ -57,6 +57,13 @@ else()
         set(FETCHCONTENT_SOURCE_DIR_JUCE "${_vpb_juce_dir}")
     else()
         message(STATUS "No JUCE folder found. Downloading JUCE ${VPB_JUCE_VERSION} (about 23 MB, one time only)...")
+        # This plugin's build folder may remember an earlier download that has
+        # since been deleted. Forget it, so the download really happens again.
+        if(FETCHCONTENT_BASE_DIR)
+            file(REMOVE_RECURSE "${FETCHCONTENT_BASE_DIR}/juce-subbuild")
+        else()
+            file(REMOVE_RECURSE "${CMAKE_BINARY_DIR}/_deps/juce-subbuild")
+        endif()
     endif()
 
     FetchContent_Declare(JUCE
@@ -65,6 +72,12 @@ else()
         SOURCE_DIR "${_vpb_juce_dir}"
         DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
     FetchContent_MakeAvailable(JUCE)
+
+    if(NOT EXISTS "${_vpb_juce_dir}/CMakeLists.txt")
+        message(FATAL_ERROR
+            "JUCE could not be set up in ${_vpb_juce_dir}. Check the internet "
+            "connection, delete that folder and this plugin's build folder, then try again.")
+    endif()
 
     file(LOCK "${VPB_ROOT}/build/juce-download.lock" RELEASE)
 endif()
