@@ -331,10 +331,11 @@ on the run page and read the error, the same as a local build error.
 
 Congratulate them, and remind them of two things:
 
-- To share the plugin with other people, read JUCE's licence first. JUCE is
-  free under the GPLv3 licence, which has conditions when you share what you
-  build (in short, you share your plugin's source code too), or under a paid
-  commercial licence. Read https://juce.com/legal/juce-8-licence/ before
-  sharing or selling.
+- To share the plugin with other people, read JUCE's licence first. JUCE
+  can be used under the AGPLv3 open-source licence, which has conditions
+  when you share what you build (in short, you share your plugin's source
+  code under the same licence), or under JUCE's own licence, which has
+  several tiers. Read https://juce.com/legal/juce-8-licence/ before sharing
+  or selling.
 - If they want to keep going with something bigger, the five-phase path in
   `WORKFLOW.md` is next.

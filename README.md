@@ -140,11 +140,12 @@ online JUCE docs lives in `.mcp-servers/juce-docs/`; it is off by default.
 
 This repo is released under the [MIT License](LICENSE).
 
-JUCE has its own licence. You can use it for free under the GPLv3, which has
-conditions when you share or sell a plugin built with it (in short, you must
-share your plugin's source code under the GPL too), or under a paid
-commercial licence. Read [JUCE's licence](https://juce.com/legal/juce-8-licence/)
-before sharing or selling a plugin. The fonts in `resources/fonts/` are from
+JUCE has its own licence. It is dual-licensed: under the AGPLv3 open-source
+licence, which has conditions when you share or sell a plugin built with it
+(in short, you must share your plugin's source code under the same licence),
+or under JUCE's own licence, which has several tiers. Read
+[JUCE's licence](https://juce.com/legal/juce-8-licence/) before sharing or
+selling a plugin. The fonts in `resources/fonts/` are from
 Indian Type Foundry under their own terms. All bundled third-party
 components are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 

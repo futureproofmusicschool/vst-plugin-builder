@@ -5,11 +5,11 @@ This repository is MIT-licensed (see [LICENSE](LICENSE)), but it builds on, bund
 ## JUCE (git submodule at `JUCE/`, or downloaded into `build/juce-<version>/`)
 
 - Upstream: https://github.com/juce-framework/JUCE
-- License: **GPLv3** by default, with a **commercial license** available from JUCE Ltd.
+- License: dual-licensed under the **AGPLv3** and the **JUCE licence** (JUCE 8 End User Licence Agreement), per `JUCE/LICENSE.md`.
 - What this means for you:
-  - If you ship a plugin built against JUCE under the GPL, your plugin must also be GPL-licensed and you must provide source.
-  - To ship a closed-source / proprietary plugin, purchase a JUCE commercial license: https://juce.com/get-juce
-  - Educational, hobby, and open-source projects can freely use the GPL path.
+  - If you ship a plugin built against JUCE under the AGPLv3, your plugin must also be AGPLv3-licensed and you must provide its source.
+  - To ship a closed-source plugin, use JUCE under the JUCE licence instead, in the tier that fits you: https://juce.com/legal/juce-8-licence/
+  - Open-source projects can use the AGPLv3 path. The JUCE licence has its own tiers and terms; read it before choosing.
 - Full text: `JUCE/LICENSE.md` after `git submodule update --init --recursive`, or `build/juce-<version>/LICENSE.md` after `juce-setup.cmake` downloads it.
 
 ## JUCE Docs MCP server (`.mcp-servers/juce-docs/`)

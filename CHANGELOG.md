@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `.claude/settings.json` pre-approves only configure, build and test commands.
 - pluginval in CI comes from the pinned official v1.0.4 release with SHA-256 checks, replacing an unpinned Homebrew install on macOS.
 - README top section rewritten for beginners, with the developer path after it.
+- JUCE licence notes corrected: JUCE 8 is dual-licensed under the AGPLv3 and the JUCE licence, not GPLv3.
 - Example plugins now use a generic `ExampleCo` / `com.example.*` publisher identity instead of a specific brand, so they read clearly as templates.
 - `build-installer.yml` and `codeql.yml` workflows: third-party Actions pinned to commit SHAs (Dependabot keeps them current).
 - LICENSE copyright line now reads `Futureproof Music School and contributors`.
