@@ -194,7 +194,7 @@ public:
 
 private:
     static constexpr double pi = 3.14159265358979323846;
-    static constexpr float voiceGain = 0.25f;   // keeps 8 voices from getting too loud
+    static constexpr float voiceGain = 0.125f;  // headroom so 8 voices at default volume stay under -1 dBFS
 
     enum class Stage { idle, attack, sustain, release, stealing };
 

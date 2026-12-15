@@ -102,6 +102,28 @@ int main()
             }
     }
 
+    // At the default settings, a big chord must stay under the safety
+    // ceiling on its own: the safety stage is a net, not part of the sound.
+    for (float wave : { 0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f })
+    {
+        StarterSynthProcessor p;
+        setParameter (p, "wave", wave);
+        p.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        float defaultPeak = 0.0f;
+        for (int b = 0; b < 200; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0)
+                for (int note : { 36, 43, 48, 52, 55, 60, 64, 67 })   // a wide C major chord
+                    midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 127), 0);
+            p.processBlock (buffer, midi);
+            defaultPeak = std::max (defaultPeak, buffer.getMagnitude (0, 512));
+        }
+        std::printf ("defaults, 8-note chord, wave %.2f: peak %.2f dBFS\n", wave, 20.0 * std::log10 (defaultPeak));
+        CHECK (defaultPeak < OutputSafety::ceiling, "an 8-note chord at default settings stays under -1 dBFS");
+    }
+
     {
         StarterSynthProcessor original;
         setParameter (original, "wave",   1.0f);
