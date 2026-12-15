@@ -8,10 +8,10 @@ Briefly explain what's happening at each step. The user should finish this phase
 
 Specific moments to teach:
 
-- **Plugin formats:** "AU is Apple's format — Logic Pro and GarageBand only load AU. VST3 is cross-DAW (Ableton, FL Studio, Cubase, Reaper, etc). Standalone is a regular app you can run without a DAW — useful for testing in isolation."
-- **Install locations:** "macOS DAWs scan specific folders for plugins. We're installing to `~/Library/Audio/Plug-Ins/` — that's the per-user location, so you don't need admin rights. The system-wide location is `/Library/Audio/Plug-Ins/` and requires sudo."
-- **Rescanning:** "Some DAWs cache the plugin list and won't notice new plugins until you trigger a rescan. Logic does this automatically; Ableton sometimes needs you to toggle 'Use VST3 Plug-In System Folders' off and on."
-- **Code signing for AU:** "AU plugins must be code-signed to load in Logic. CMake handles this automatically when you have full Xcode installed (not just CLT). If AU silently fails to load, that's the usual culprit."
+- **Plugin formats:** "AU is Apple's format, Mac only: Logic Pro and GarageBand only load AU. VST3 works in most other DAWs on Mac and Windows (Ableton, FL Studio, Cubase, Reaper and more). Standalone is a regular app you can run without a DAW, useful for testing on its own."
+- **Install locations:** "DAWs look for plugins in specific folders. On a Mac we install to `~/Library/Audio/Plug-Ins/`, your personal folder, so no admin password is needed. On Windows the VST3 folder is `C:\Program Files\Common Files\VST3`, which needs administrator permission, so you drag the plugin in yourself and approve the prompt."
+- **Rescanning:** "DAWs load plugins when they start, and many keep a list of what they found. After a rebuild, quit and reopen the DAW, and rescan if the plugin is new."
+- **Signing on a Mac:** "macOS only runs signed code. Plugins built on this Mac get a basic signature from Apple's tools automatically, which is enough on this computer; full Xcode is not needed. To give the plugin to other people you need an Apple Developer ID signature, covered in `/installer`."
 
 Keep each note short.
 
@@ -23,12 +23,16 @@ Common phrasings: "/deploy", "/deploy <PluginName>", "install it", "let's get it
 
 ### Step 1: Clean build
 
+Delete the plugin's `build` folder first (Mac: `rm -rf build`; Windows PowerShell: `Remove-Item -Recurse -Force build`), then:
+
 ```bash
 cd plugins/[PluginName]
-rm -rf build
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure   # if the plugin has tests
 ```
+
+On Windows use `cmake.exe` and `ctest.exe` from Visual Studio Build Tools if they are not on the path (see `START-HERE.md`).
 
 Tell the user why we do a clean Release build (vs incremental Debug): we want optimization on, and we want to make sure no stale artifacts are around.
 
@@ -40,36 +44,48 @@ Check that the plugin binaries were created:
 
 ```bash
 ls -la build/[PluginName]_artefacts/Release/VST3/
-ls -la build/[PluginName]_artefacts/Release/AU/
+ls -la build/[PluginName]_artefacts/Release/AU/          # Mac only
 ls -la build/[PluginName]_artefacts/Release/Standalone/
 ```
 
+On Windows: `Get-ChildItem build\[PluginName]_artefacts\Release -Recurse -Depth 1`.
+
 ### Step 3: Verify installation
 
-With `COPY_PLUGIN_AFTER_BUILD=TRUE` in the CMakeLists, the plugins should auto-install to:
+**Mac:** with `PLUGIN_AUTO_INSTALL` on (the default on Mac), the build copies the plugins to:
 
 - **VST3:** `~/Library/Audio/Plug-Ins/VST3/[DisplayName].vst3`
 - **AU:** `~/Library/Audio/Plug-Ins/Components/[DisplayName].component`
 
 Verify:
 ```bash
-ls -la ~/Library/Audio/Plug-Ins/VST3/ | grep [DisplayName]
-ls -la ~/Library/Audio/Plug-Ins/Components/ | grep [DisplayName]
+ls -la ~/Library/Audio/Plug-Ins/VST3/ | grep "[DisplayName]"
+ls -la ~/Library/Audio/Plug-Ins/Components/ | grep "[DisplayName]"
 ```
+
+**Windows:** the build never copies (the folder needs administrator rights, and a build that tried would fail). Open both folders for the user and ask them to drag the `.vst3` folder across, approving the Windows permission prompt:
+
+```powershell
+explorer.exe "plugins\[PluginName]\build\[PluginName]_artefacts\Release\VST3"
+explorer.exe "C:\Program Files\Common Files\VST3"
+```
+
+Then verify: `Get-ChildItem "C:\Program Files\Common Files\VST3\[DisplayName].vst3"`.
 
 ### Step 4: Pre-shipping checklist
 
 Walk every item below in order. Each is a hard gate — do not skip any. If an item can't be verified now (e.g. user can't open their DAW right now), say so explicitly and mark it pending; don't silently skip.
 
 1. **Release build succeeded** with no errors. (From Step 1.)
-2. **Every requested format produced an artifact.** Check the `formats` list in `status.json`. Verify each: `.vst3`, `.component`, `.app`, `.clap` (if requested).
+2. **Every requested format produced an artifact.** Check the `formats` list in `status.json`. Verify each: `.vst3`, `.component` (Mac), and the Standalone `.app` (Mac) or `.exe` (Windows).
 3. **Plugins installed to system directories.** (From Step 3.)
 4. **pluginval at strictness 5 passes** — or has an explicit reason for skipping. Run:
    ```bash
-   pluginval --strictness-level 5 --validate ~/Library/Audio/Plug-Ins/VST3/[DisplayName].vst3
+   pluginval --strictness-level 5 --validate "build/[PluginName]_artefacts/Release/VST3/[DisplayName].vst3"
    ```
+   On a Mac, pluginval's program is inside the app: `pluginval.app/Contents/MacOS/pluginval`. On Windows it is `pluginval.exe`. Get it from the official releases at https://github.com/Tracktion/pluginval/releases.
    On failure, see `rules/known-issues.yaml` (entry `pluginval-strictness-5-fail`). Tell the user what `pluginval` checks: parameter range violations, threading bugs, state save/restore failures, audio buffer handling.
-5. **Plugin loads in the target DAW** (user confirms). For AU plugins: Logic Pro. For VST3: Ableton, Reaper, or whatever the user has. For CLAP: Bitwig or Reaper.
+5. **Plugin loads in the target DAW** (user confirms). For AU plugins: Logic Pro. For VST3: Ableton, Reaper, or whatever the user has. Remind them to turn their monitors down before the first load.
 6. **All parameters automate.** User moves each control, records automation, scrubs the timeline, and confirms the parameter follows.
 7. **Plugin state persists across reload.** User closes and reopens the DAW project; parameter values are intact.
 8. **No crash on plugin window close/reopen.** User opens the plugin's editor, closes it, reopens it, repeats 3x.
@@ -83,8 +99,9 @@ Print:
 [PluginName] deployed successfully.
 
 Installed to:
-  VST3: ~/Library/Audio/Plug-Ins/VST3/[DisplayName].vst3
-  AU:   ~/Library/Audio/Plug-Ins/Components/[DisplayName].component
+  Mac VST3:     ~/Library/Audio/Plug-Ins/VST3/[DisplayName].vst3
+  Mac AU:       ~/Library/Audio/Plug-Ins/Components/[DisplayName].component
+  Windows VST3: C:\Program Files\Common Files\VST3\[DisplayName].vst3 (copied by hand)
 
 To test:
   1. Open your DAW (Ableton, Logic, etc.)
@@ -94,6 +111,7 @@ To test:
 
 To rebuild after changes:
   cd plugins/[PluginName] && cmake --build build --config Release
+  (then restart the DAW; on Windows copy the new .vst3 over the old one first)
 ```
 
 ### Step 6: Update `status.json`
@@ -108,6 +126,6 @@ If any checklist item is pending or failed, leave `phase` at its previous value 
 
 ## Notes
 
-- AU plugins require Xcode (full app) for code signing. If only Command Line Tools is installed, AU may silently fail to load in Logic Pro.
-- After deploying, the DAW may need a plugin rescan.
+- Full Xcode is not required. On macOS 15 with only the Command Line Tools, the starters' AU builds passed `auval -strict`. Loading in Logic Pro itself was not part of that check.
+- After deploying, restart the DAW, and rescan if the plugin is new.
 - The Standalone version can be run directly for quick testing without a DAW.

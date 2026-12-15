@@ -16,28 +16,45 @@
 #   last_seen:  ISO date
 
 issues:
-  - id: juce-submodule-not-initialized
-    symptom: CMake can't find JUCE — "add_subdirectory given source ... which is not an existing directory"
+  - id: juce-download-failed
+    symptom: CMake can't get JUCE. The JUCE folder is empty or missing and the automatic download failed
     detect:
+      - "Downloading JUCE"
+      - "juce-populate"
+      - "HASH mismatch"
       - "is not an existing directory"
-      - "add_subdirectory.*JUCE"
     fix: |
-      Run `git submodule update --init --recursive` from the repo root.
-      The JUCE/ submodule is referenced by every plugin's CMakeLists.txt.
+      juce-setup.cmake uses ./JUCE when it contains CMakeLists.txt, and otherwise
+      downloads the pinned JUCE (about 23 MB) into build/juce-<version>/ at the
+      repo root. If that failed: check the internet connection, delete the
+      build/juce-<version> folder at the repo root (it may be half-written), then
+      configure again. In a git clone you can instead run
+      `git submodule update --init --recursive`.
+      A "HASH mismatch" means the downloaded file is not the expected one:
+      do not work around it; report it to the repo maintainers.
     frequency: 0
     last_seen: null
 
-  - id: au-signing-no-xcode
-    symptom: AU plugin builds but doesn't load in Logic Pro; or build fails with "code signing" error
+  - id: au-not-loading-mac
+    symptom: AU builds but Logic or GarageBand doesn't show it, or auval fails
     detect:
-      - "code signing"
-      - "could not be code signed"
       - "auval failed"
+      - "could not be code signed"
+      - "code signing"
     fix: |
-      AU plugins require full Xcode for code signing — Command Line Tools alone
-      isn't enough. Verify `xcode-select -p` points to `/Applications/Xcode.app/...`.
-      Switch with: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
-      Then clean and rebuild: `rm -rf build && cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release`
+      Full Xcode is NOT required: with only the Command Line Tools, AUs built
+      here are ad-hoc signed by the linker and the starters pass `auval -strict`
+      (checked on macOS 15).
+      Check, in order:
+        1. The .component is in ~/Library/Audio/Plug-Ins/Components/.
+        2. `auval -a` lists it (type aufx for effects, aumu for instruments,
+           then the plugin code and manufacturer code).
+        3. The codes are one capital plus three lowercase letters and are not
+           shared with another installed plugin.
+        4. Quit and reopen Logic; if still missing, Plug-in Manager >
+           Reset & Rescan Selection.
+      A plugin built on another machine and downloaded needs a Developer ID
+      signature (prompts/installer.md); unsigned downloads are blocked by macOS.
     frequency: 0
     last_seen: null
 
@@ -68,16 +85,29 @@ issues:
     last_seen: null
 
   - id: clap-format-not-recognized
-    symptom: CMake error like "FORMATS: unknown format 'CLAP'" or "CLAP is not a valid plugin format"
+    symptom: CMake error or warning about CLAP in the FORMATS list
     detect:
-      - "unknown format.*CLAP"
-      - "not a valid plugin format"
+      - "CLAP"
     fix: |
-      Native CLAP support requires JUCE 8. If on an older JUCE version, either
-      update the JUCE submodule or drop CLAP from the FORMATS list:
+      JUCE 8, the version this repo pins, has no CLAP support. Remove CLAP from
+      the FORMATS line in the plugin's CMakeLists.txt:
         FORMATS  AU VST3 Standalone
-      JUCE 8 was released in 2024. Update with:
-        cd JUCE && git checkout master && git pull && cd ..
+      Do not move the JUCE pin to get CLAP.
+    frequency: 0
+    last_seen: null
+
+  - id: windows-vst3-folder-access-denied
+    symptom: On Windows, copying the plugin into C:\Program Files\Common Files\VST3 fails with "access denied", or a build that copies there fails
+    detect:
+      - "Access is denied"
+      - "Common Files\\VST3"
+      - "MSB3073"
+    fix: |
+      That folder needs administrator rights. Builds must not copy there:
+      COPY_PLUGIN_AFTER_BUILD should be ${PLUGIN_AUTO_INSTALL}, which
+      juce-setup.cmake turns off on Windows. Ask the user to drag the .vst3 from
+      build\<PluginName>_artefacts\Release\VST3\ into the folder and approve
+      the Windows permission prompt.
     frequency: 0
     last_seen: null
 
@@ -118,10 +148,13 @@ issues:
     fix: |
       DAWs cache plugin lists. Trigger a rescan:
         - Logic Pro: Preferences > Plug-In Manager > Reset & Rescan Selection
-        - Ableton Live: Preferences > Plug-Ins > toggle "Use VST3 Plug-In System Folders"
+        - Ableton Live: Settings (Preferences) > Plug-Ins > turn on "Use VST3 Plug-In System Folders", then Rescan (hold Option/Alt for a full rescan)
         - FL Studio: Options > Manage Plugins > Find more plugins
         - Reaper: Preferences > Plug-ins > VST > Re-scan
-      Confirm install path: `ls ~/Library/Audio/Plug-Ins/{VST3,Components}/ | grep <PluginName>`
+      DAWs also load plugins at startup, so quit and reopen the DAW after every rebuild.
+      Confirm install path:
+        - Mac: `ls ~/Library/Audio/Plug-Ins/{VST3,Components}/ | grep "<DisplayName>"`
+        - Windows: `Get-ChildItem "C:\Program Files\Common Files\VST3"` (copied by hand, not by the build)
     frequency: 0
     last_seen: null
 

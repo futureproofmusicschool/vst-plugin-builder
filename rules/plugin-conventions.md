@@ -9,7 +9,7 @@ Standards for audio plugins built in this workspace.
 | Element | Convention | Example |
 |---------|-----------|---------|
 | Plugin name | PascalCase (code), Display Name (UI) | `Underwater`, "Underwater" |
-| Plugin code | 4-char, meaningful abbreviation | `Udwt`, `Shrm` |
+| Plugin code | 4 chars: one capital, then 3 lowercase; unique per plugin | `Udwt`, `Qzrk` |
 | Bundle ID | `com.[yourcompany].[lowercase]` | `com.mycompany.underwater` |
 | Source files | `PluginProcessor.cpp/h`, `PluginEditor.cpp/h` | Standard JUCE names |
 
@@ -40,17 +40,21 @@ Company info is set per plugin — there are no defaults. The `/dream` skill wil
 | Field | Example |
 |-------|---------|
 | Company Name | `MyCompany` |
-| Manufacturer Code | `Mcmp` (4 chars, unique per developer) |
+| Manufacturer Code | `Mcmp` (4 chars: one capital, then 3 lowercase; unique per developer) |
 | Bundle ID Pattern | `com.mycompany.[pluginname]` |
 
 See `brand.md` for visual styling notes.
 
+Codes follow JUCE's documented rule for AU and GarageBand compatibility: the first character upper case, the other three lower case. Two plugins with the same manufacturer and plugin code pair clash in a DAW's plugin list, so for students pick the letters randomly (`START-HERE.md` shows how) rather than from the name.
+
 ## Plugin Formats
 
-Build all three formats by default:
-- **AU** (Audio Unit) - macOS/Logic Pro
-- **VST3** - Cross-platform (Ableton, FL Studio, etc.)
-- **Standalone** - For testing without a DAW
+Build these formats by default:
+- **AU** (Audio Unit): Mac only (Logic Pro, GarageBand). Skipped automatically on Windows.
+- **VST3**: Mac and Windows (Ableton, FL Studio, etc.)
+- **Standalone**: for testing without a DAW
+
+JUCE 8 has no CLAP support, so CLAP is not offered.
 
 ## CMake Settings
 
@@ -60,7 +64,7 @@ Set these per plugin based on the user's company/project:
 COMPANY_NAME             "YourCompany"
 PLUGIN_MANUFACTURER_CODE Xxxx    # 4-char unique code
 FORMATS                  AU VST3 Standalone
-COPY_PLUGIN_AFTER_BUILD  TRUE
+COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}   # set by juce-setup.cmake: Mac on, Windows off
 ```
 
 ## Parameter Guidelines

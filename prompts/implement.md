@@ -48,19 +48,21 @@ Update `status.json` after each stage's validation passes (or fails) — see the
 **Goal:** Plugin compiles, loads in a DAW, passes audio through unchanged.
 
 1. Verify `CMakeLists.txt` is correct.
-2. Verify source files compile:
+2. Verify source files compile (same commands on Mac and Windows; on Windows use `cmake.exe` from Visual Studio Build Tools if `cmake` isn't on the path):
    ```bash
    cd plugins/[PluginName]
    cmake -B build -DCMAKE_BUILD_TYPE=Release
-   cmake --build build --config Release
+   cmake --build build --config Release --parallel
    ```
-3. Check the plugin binary was created in `build/[PluginName]_artefacts/`.
-4. Verify `COPY_PLUGIN_AFTER_BUILD` placed it in the system plugin directory.
+3. Check the plugin binary was created in `build/[PluginName]_artefacts/Release/`.
+4. Install it so the user can load it:
+   - **Mac:** the build copies it to `~/Library/Audio/Plug-Ins/VST3/` and `~/Library/Audio/Plug-Ins/Components/` (when `PLUGIN_AUTO_INSTALL` is on, the default). Check it is there.
+   - **Windows:** the build does not copy it, because `C:\Program Files\Common Files\VST3` needs administrator rights. Ask the user to drag `build\[PluginName]_artefacts\Release\VST3\[DisplayName].vst3` into that folder (Windows asks for permission).
 
 **Validation:**
 - Build succeeds with zero errors.
 - Plugin binary exists.
-- If `pluginval` is installed: `pluginval --validate [path to .vst3]`.
+- If `pluginval` is available: `pluginval --strictness-level 5 --validate [path to .vst3]` (see `rules/juce-patterns.md` for where to get it).
 
 **Update `status.json`:** set `phase` to `"implement.stage_1_foundation"` and update `last_build`.
 
@@ -92,14 +94,14 @@ Read `plugins/[PluginName]/.ideas/architecture.md` for the signal flow and DSP d
 4. **Build and validate:**
    ```bash
    cd plugins/[PluginName]
-   cmake --build build --config Release
+   cmake --build build --config Release --parallel
    ```
 
 **Validation:**
 - Build succeeds.
 - If `pluginval` is available: run validation.
 - Parameters save and restore correctly.
-- If the plugin has tests: `cd build && ctest --output-on-failure` passes.
+- If the plugin has tests: `ctest --test-dir build -C Release --output-on-failure` passes.
 
 **Update `status.json`:** set `phase` to `"implement.stage_2_dsp"` and update `last_build`.
 
@@ -126,7 +128,7 @@ Read the latest `plugins/[PluginName]/.ideas/ui-mockup-v*.md` (highest version).
 3. **Build and validate:**
    ```bash
    cd plugins/[PluginName]
-   cmake --build build --config Release
+   cmake --build build --config Release --parallel
    ```
 
 **Validation:**
@@ -144,15 +146,15 @@ Print a summary:
 Plugin [Name] implementation complete.
 
 Build: plugins/[PluginName]/build/
-VST3:  plugins/[PluginName]/build/[Name]_artefacts/VST3/[Name].vst3
-AU:    plugins/[PluginName]/build/[Name]_artefacts/AU/[Name].component
+VST3:  plugins/[PluginName]/build/[PluginName]_artefacts/Release/VST3/[DisplayName].vst3
+AU:    plugins/[PluginName]/build/[PluginName]_artefacts/Release/AU/[DisplayName].component  (Mac only)
 
 Next: Run /deploy to install and test in your DAW.
 ```
 
 ## Notes
 
-- Use the JUCE Docs MCP server to look up class APIs while coding. Do not guess class names or method signatures — fabricated APIs cause silent runtime errors.
-- Reference `plugins/underwater/Source/` for working examples.
+- Look up class APIs in the JUCE header files in `JUCE/modules/` (or `build/juce-<version>/modules/` in a copy that had no JUCE folder) while coding. Do not guess class names or method signatures: fabricated APIs cause build failures or wrong behaviour.
+- Reference `plugins/StarterEffect/Source/`, `plugins/StarterSynth/Source/` and `plugins/underwater/Source/` for working examples. The starters show the output safety stage (`shared/OutputSafety.h`) as the last step of `processBlock`; new plugins should keep it.
 - If a build fails 3 times on the same error, stop and reassess the architecture rather than patching forever. Ask the user.
 - Never skip validation between stages.
