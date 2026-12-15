@@ -1,144 +1,136 @@
-# VST Plugin Builder - Audio Plugin Workshop
+# VST Plugin Builder: notes for the AI
 
-A creative workspace for designing and building VST/AU audio plugins using the JUCE framework.
+## First: who are you talking to?
 
-## How This Works
+If the person is new to coding, or just says something like "help me make a
+plugin", follow **[START-HERE.md](START-HERE.md)**. It is the beginner path:
+plain words, one step at a time, starting from a working starter plugin. Most
+people who open this folder in the Claude or ChatGPT desktop app want that.
 
-The workflow is **agent-agnostic** — the source of truth for each phase is a markdown prompt file at the repo root. Claude Code wraps these as slash commands via thin shims in `.claude/skills/`. Other agents (Cursor, Cline, Aider, etc.) can read the prompts directly. See [AGENTS.md](AGENTS.md).
+Use the five-phase workflow below only for an experienced user, or for a
+beginner who has already finished a first plugin and wants something bigger.
 
-Five phases guide the workflow, with `/debug` available as a horizontal helper at any point:
+## Five-phase workflow (the long path)
+
+The workflow is agent-agnostic: the source of truth for each phase is a
+markdown file in `prompts/`. Claude Code wraps them as slash commands via thin
+shims in `.claude/skills/`. See [AGENTS.md](AGENTS.md) for other agents.
 
 | Phase | Claude Code | Source of truth | What it does |
 |-------|-------------|-----------------|--------------|
-| 1 | `/dream` | `prompts/dream.md` | Concept exploration → creative brief, parameter spec, UI concept |
-| 2 | `/plan` | `prompts/plan.md` | DSP architecture, JUCE module pick, CMakeLists.txt, source stubs that compile |
-| 3 | `/implement` | `prompts/implement.md` | Three verified stages: foundation → DSP → UI |
-| 4 | `/deploy` | `prompts/deploy.md` | Clean Release build, install to system plugin folders |
+| 1 | `/dream` | `prompts/dream.md` | Concept: creative brief, parameter spec, UI concept |
+| 2 | `/plan` | `prompts/plan.md` | DSP architecture, CMakeLists.txt, source stubs that compile |
+| 3 | `/implement` | `prompts/implement.md` | Three verified stages: foundation, DSP, UI |
+| 4 | `/deploy` | `prompts/deploy.md` | Clean Release build, install to plugin folders |
 | 5 | `/installer` | `prompts/installer.md` | Signed, notarized macOS `.pkg` for distribution |
-| — | `/debug` | `prompts/debug.md` | Diagnose build/load/audio/state/crash/automation failures; consults `rules/known-issues.yaml` |
+| any | `/debug` | `prompts/debug.md` | Diagnose build, load, audio, state, crash and automation failures |
 
-The prompts instruct the agent to **teach as it builds** — narrate decisions, explain JUCE rules, walk through DSP choices in plain language. The user finishes with a working plugin and a clearer mental model of how plugins are made.
+The prompts tell the agent to teach as it builds. Each plugin can have a
+`status.json` tracking its lifecycle (`rules/status-schema.md`).
 
-Each plugin also has a `status.json` at its root tracking lifecycle state (current phase, formats built, last build/validation result). See `rules/status-schema.md` for the schema.
-
-## Plugin Conventions
+## Plugin conventions
 
 | Setting | Value |
 |---------|-------|
-| Company | Set per plugin (no default) |
-| Manufacturer Code | Set per plugin (4 chars) |
+| Identity (name, company, codes) | The marked block at the top of each plugin's `CMakeLists.txt` |
+| Codes | 4 characters, one capital then three lowercase; unique per plugin |
 | Bundle ID pattern | `com.[yourcompany].[pluginname]` |
-| Formats | AU, VST3, Standalone, CLAP |
+| Formats | AU (Mac only), VST3, Standalone. JUCE 8 has no CLAP support. |
 | Build system | CMake (not Projucer) |
+| Output safety | `shared/OutputSafety.h`, last step of `processBlock` in the starters |
 
-Each plugin lives in `plugins/[PluginName]/` with its own `CMakeLists.txt`, `Source/`, and `.ideas/` directories.
+Each plugin lives in `plugins/[PluginName]/` with its own `CMakeLists.txt`,
+`Source/`, and optionally `tests/`, `.ideas/` and `NOTES.md`. The folder name,
+the `project()` name and the CMake target name are the same.
 
-## Build Commands
+## Build commands
 
 ```bash
-# Build a plugin
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
-
-# Clean build
-rm -rf plugins/[PluginName]/build
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 ```
+
+Windows uses the same commands (CMake from Visual Studio Build Tools; see
+START-HERE.md for where to find it). Clean build: delete the plugin's `build`
+folder, then run the commands again.
+
+On a Mac, builds copy the plugin into `~/Library/Audio/Plug-Ins/` by default.
+Add `-DPLUGIN_AUTO_INSTALL=OFF` to the first command to turn that off. On
+Windows nothing is copied, because `C:\Program Files\Common Files\VST3` needs
+administrator rights; copy the `.vst3` by hand.
 
 ## JUCE
 
-JUCE is included as a git submodule at `./JUCE`. Each plugin's CMakeLists.txt references it via `add_subdirectory(../../JUCE JUCE)`.
+`juce-setup.cmake` at the repo root finds JUCE for every plugin:
 
-After cloning this repo, run:
-```bash
-git submodule update --init --recursive
-```
+- If `JUCE/` contains JUCE (a clone with `git submodule update --init`), it
+  uses that.
+- Otherwise it downloads the same pinned JUCE commit (8.0.12, about 23 MB)
+  once into `build/juce-8.0.12/` and every plugin shares it.
 
-## MCP Server
+**Don't guess JUCE APIs.** Check class and function signatures by reading the
+header files in `JUCE/modules/` (or `build/juce-8.0.12/modules/`). They match
+the exact version this repo builds with.
 
-The **JUCE Docs MCP Server** is configured in `.mcp.json`. It provides access to JUCE C++ class documentation so the agent can look up real APIs instead of guessing. The server lives at `.mcp-servers/juce-docs/` and auto-loads when you open the repo in any MCP-aware agent (Claude Code, Cursor, Cline, Continue, Windsurf, etc.).
-
-## Project Structure
-
-```
-vst-plugin-builder/
-├── README.md                     <- Public-facing intro
-├── AGENTS.md                     <- How to use this with any coding agent
-├── CLAUDE.md                     <- You are here (Claude Code-specific notes)
-├── WORKFLOW.md                   <- Detailed walkthrough of the five phases
-├── SECURITY.md                   <- Security policy
-├── LICENSE                       <- MIT
-├── .mcp.json                     <- JUCE Docs MCP server config
-├── prompts/                      <- Agent-agnostic source of truth for each phase
-│   ├── dream.md
-│   ├── plan.md
-│   ├── implement.md
-│   ├── deploy.md
-│   ├── installer.md
-│   └── debug.md
-├── rules/                        <- JUCE conventions referenced by prompts
-│   ├── juce-patterns.md
-│   ├── plugin-conventions.md
-│   ├── brand.md
-│   ├── status-schema.md          <- Per-plugin status.json shape
-│   └── known-issues.yaml         <- Recurring failures + fixes (consulted by /deploy and /debug)
-├── JUCE/                         <- JUCE framework (git submodule)
-├── .mcp-servers/juce-docs/       <- JUCE Docs MCP server
-├── plugins/                      <- Each plugin gets its own directory
-│   └── underwater/               <- Example
-│       ├── .ideas/               <- Creative brief, specs, UI mockups
-│       ├── Source/               <- C++ source files
-│       ├── CMakeLists.txt        <- Build config
-│       ├── build/                <- Build output (gitignored)
-│       └── installer/            <- .pkg installer output (gitignored)
-├── templates/                    <- CMake and project templates
-├── resources/fonts/              <- Optional bundled fonts (Panchang, Satoshi)
-├── scripts/                      <- Build/installer helper scripts
-├── .github/workflows/            <- CI for cross-platform installers
-└── .claude/skills/               <- Thin shims that delegate to prompts/
-    ├── dream/SKILL.md
-    ├── plan/SKILL.md
-    ├── implement/SKILL.md
-    ├── deploy/SKILL.md
-    ├── installer/SKILL.md
-    └── debug/SKILL.md
-```
+The JUCE Docs MCP server in `.mcp-servers/juce-docs/` is optional and off by
+default; see its README to turn it on.
 
 ## Prerequisites
 
-| Tool | Status | Notes |
-|------|--------|-------|
-| CMake 3.22+ | Required | `brew install cmake` |
-| Xcode Command Line Tools | Required | `xcode-select --install` |
-| Xcode (full app) | Recommended | Required for AU plugin signing. CLT alone works for VST3. |
-| pluginval | Optional | Automated plugin validation. `brew install pluginval` |
-| Node.js | Required | For JUCE Docs MCP server |
+| Tool | Mac | Windows |
+|------|-----|---------|
+| C++ compiler | Xcode Command Line Tools (`xcode-select --install`). Full Xcode is not needed, including for AU. | Visual Studio Build Tools, "Desktop development with C++" |
+| CMake 3.22+ | Kitware's download (see START-HERE.md) or any other install | Included with the Build Tools |
+| pluginval | Optional, from github.com/Tracktion/pluginval releases | Same |
+| Node.js | Only for the optional MCP server | Same |
 
-## CI / Installers
+## Project structure
 
-A GitHub Actions workflow at `.github/workflows/build-installer.yml` builds plugins on both Mac and Windows and produces downloadable installers:
+```
+vst-plugin-builder/
+├── START-HERE.md          <- Beginner guide (written to the AI)
+├── README.md              <- Public intro
+├── AGENTS.md              <- Same routing for other agents (Codex, Cursor, ...)
+├── CLAUDE.md              <- This file
+├── WORKFLOW.md            <- The five phases in detail
+├── juce-setup.cmake       <- Finds or downloads JUCE; auto-install switch
+├── shared/                <- OutputSafety.h, its tests, tiny test helper
+├── plugins/
+│   ├── StarterEffect/     <- Beginner starter: tape-style saturation
+│   ├── StarterSynth/      <- Beginner starter: 8-voice synth
+│   ├── underwater/        <- Example (modulation effect)
+│   └── ReverbATron/       <- Example (pitch-tracking reverb)
+├── prompts/               <- The five phases, agent-agnostic
+├── rules/                 <- JUCE conventions referenced by prompts
+├── templates/             <- CMake, test and installer templates
+├── scripts/               <- Signed Mac installer script
+├── resources/fonts/       <- Optional bundled fonts
+├── JUCE/                  <- JUCE (git submodule; empty in a ZIP download)
+├── .mcp-servers/juce-docs <- Optional JUCE Docs MCP server
+└── .github/workflows/     <- Plugin CI, installers, maintenance
+```
 
-- **Manual trigger**: Actions → "Build Plugin Installers" → Run workflow, enter the plugin name
-- **Tag trigger**: Push a tag like `v1.0.0-ReverbATron` to auto-build and create a GitHub Release with both installers attached
+## CI and installers
 
-Every CI build also runs:
-- **pluginval** at strictness 5 against the produced VST3 — fails the build on validation errors
-- **ctest** for plugins that have a `tests/` directory — fails the build on test regressions
+- **Plugin CI** (`.github/workflows/plugin-ci.yml`) builds every plugin on
+  macOS and Windows, runs its tests and runs pluginval at strictness 5 on
+  the VST3. It also checks that a copy with no `.git` and no JUCE builds
+  StarterEffect.
+- **Build Plugin Installers** (`.github/workflows/build-installer.yml`):
+  Actions, "Build Plugin Installers", Run workflow with the plugin's folder
+  name, or push a tag like `v1.0.0-ReverbATron`. It builds, tests and
+  validates, then makes an unsigned Mac `.pkg` and a Windows `.exe`.
 
-| Platform | Installer | Plugin Location |
-|----------|-----------|-----------------|
-| Mac | `.pkg` | `/Library/Audio/Plug-Ins/VST3/` and `.../Components/` |
-| Windows | `.exe` (Inno Setup) | `C:\Program Files\Common Files\VST3\` |
-
-## Reference Files
+## Reference files
 
 | File | Contents |
 |------|----------|
-| `prompts/*.md` | Agent-agnostic instructions for each phase |
-| `rules/juce-patterns.md` | CMake workflow, module usage, common gotchas |
-| `rules/plugin-conventions.md` | Naming, structure, format standards |
-| `rules/brand.md` | Visual branding notes (no default brand; user-supplied) |
-| `rules/status-schema.md` | Per-plugin `status.json` schema and phase values |
-| `rules/known-issues.yaml` | Recurring failure modes with detection patterns and fixes |
-| `templates/tests/` | Catch2 + CTest scaffold for opt-in DSP unit tests |
-| `AGENTS.md` | How to use this repo with non-Claude-Code agents |
+| `START-HERE.md` | Beginner path |
+| `prompts/*.md` | Instructions for each phase |
+| `rules/juce-patterns.md` | CMake workflow, modules, common gotchas, testing |
+| `rules/plugin-conventions.md` | Naming, structure, formats |
+| `rules/brand.md` | Visual branding notes |
+| `rules/status-schema.md` | Per-plugin `status.json` schema |
+| `rules/known-issues.yaml` | Recurring failures and fixes |
