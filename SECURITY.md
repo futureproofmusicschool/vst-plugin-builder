@@ -27,8 +27,17 @@ Out of scope:
 
 ## What this repo executes on your machine
 
-Opening this repo in Claude Code auto-launches a local Node.js subprocess
-for the JUCE Docs MCP server (see `.mcp.json`). The server fetches HTML
-from public documentation URLs and parses it. Review
-`.mcp-servers/juce-docs/juce-docs-mcp-server/src/` before opening the
-repo if you do not trust the source you cloned from.
+Opening this repo does not start anything by itself. The optional JUCE Docs
+MCP server only runs if you copy `.mcp.example.json` to `.mcp.json`; it is a
+local Node.js process that fetches and parses HTML from docs.juce.com.
+Review `.mcp-servers/juce-docs/juce-docs-mcp-server/src/` before turning it
+on if you do not trust the source you got this repo from.
+
+Building a plugin runs CMake, which reads `juce-setup.cmake`. When the
+`JUCE/` folder is empty, that file downloads a pinned JUCE commit from
+github.com and checks its SHA-256 before using it. CI downloads pluginval
+from Tracktion's official GitHub release and checks its SHA-256 too.
+
+`.claude/settings.json` pre-approves only configuring, building and testing
+a plugin. Everything else, including git pushes and deleting files, still
+asks first.

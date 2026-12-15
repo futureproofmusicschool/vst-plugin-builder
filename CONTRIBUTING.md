@@ -18,16 +18,17 @@ cd vst-plugin-builder
 Prerequisites (see [CLAUDE.md](CLAUDE.md) for the full table):
 
 - CMake 3.22+
-- Xcode Command Line Tools (macOS) or MSVC (Windows)
-- Node.js (for the JUCE Docs MCP server)
-- Optional: `pluginval` (`brew install pluginval`)
+- Xcode Command Line Tools (macOS; full Xcode is not needed) or Visual Studio Build Tools with the C++ workload (Windows)
+- Optional: `pluginval` from https://github.com/Tracktion/pluginval/releases
+- Optional: Node.js, only to work on the JUCE Docs MCP server
 
-Verify the toolchain by building one of the bundled example plugins:
+Verify the toolchain by building and testing a starter plugin (add `-DPLUGIN_AUTO_INSTALL=OFF` on a Mac if you don't want it copied into your plugin folders):
 
 ```bash
-cd plugins/underwater
+cd plugins/StarterEffect
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 ```
 
 ## What to contribute
@@ -39,13 +40,13 @@ cmake --build build --config Release
 | MCP server | `.mcp-servers/juce-docs/` |
 | Example plugins | `plugins/<Name>/` |
 | CI / installers | `.github/workflows/`, `scripts/`, `templates/` |
-| Docs | `README.md`, `WORKFLOW.md`, `AGENTS.md`, `CLAUDE.md` |
+| Docs | `README.md`, `START-HERE.md`, `WORKFLOW.md`, `AGENTS.md`, `CLAUDE.md` |
 
 ### Adding a new example plugin
 
-1. Copy `templates/CMakeLists.txt.template` into `plugins/<Name>/`.
-2. Set `COMPANY_NAME`, `PLUGIN_MANUFACTURER_CODE` (4 chars), and `BUNDLE_ID` per [rules/plugin-conventions.md](rules/plugin-conventions.md).
-3. Verify it builds clean and (if applicable) passes `pluginval --strictness-level 5`.
+1. Copy `templates/CMakeLists.txt.template` into `plugins/<Name>/` (or copy a starter plugin).
+2. Set `COMPANY_NAME`, `PLUGIN_MANUFACTURER_CODE`, `PLUGIN_CODE` and `BUNDLE_ID` per [rules/plugin-conventions.md](rules/plugin-conventions.md). Keep `COPY_PLUGIN_AFTER_BUILD ${PLUGIN_AUTO_INSTALL}` and no `CLAP` in `FORMATS`.
+3. Verify it builds clean on macOS and Windows and passes `pluginval --strictness-level 5` (Plugin CI checks both).
 4. Add a short blurb to the README's examples list.
 
 ## Pull requests
@@ -56,7 +57,7 @@ cmake --build build --config Release
 - For DSP changes, run `ctest` in the plugin's build directory if it has a `tests/` folder.
 - Don't commit `build/`, `installer/`, signing identities, Apple Team IDs, or `.env` files (the `.gitignore` covers most of this — double-check).
 - Every PR runs repository checks, the JUCE Docs MCP build/test/audit, and dependency review.
-- PRs that touch plugin, JUCE, template, or plugin-convention files compile every bundled plugin on macOS.
+- PRs that touch plugins, `shared/`, `juce-setup.cmake`, JUCE, templates or plugin conventions build and test every plugin on macOS and Windows, run pluginval at strictness 5, and check that a ZIP-style copy with no JUCE builds StarterEffect.
 - The `build-installer.yml` workflow remains reserved for tagged releases and manual dispatch.
 
 ## Releasing

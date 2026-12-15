@@ -1,111 +1,153 @@
 # VST Plugin Builder
 
+[![Plugin CI](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/plugin-ci.yml/badge.svg)](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/plugin-ci.yml)
 [![Build Plugin Installers](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/build-installer.yml/badge.svg)](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/build-installer.yml)
 [![Repository maintenance](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/maintenance.yml/badge.svg)](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/maintenance.yml)
-[![Plugin CI](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/plugin-ci.yml/badge.svg)](https://github.com/futureproofmusicschool/vst-plugin-builder/actions/workflows/plugin-ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![JUCE](https://img.shields.io/badge/JUCE-8-blue.svg)](https://juce.com)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-Design and build professional audio plugins by talking to an AI. This repo is a conversational workshop for creating VST3, AU, and standalone plugins on top of the [JUCE](https://juce.com) framework, no C++ wizardry required to get started.
+Make your own audio plugin (an effect or an instrument for your DAW) by
+describing it to an AI. You say what it should sound like and how it should
+look. The AI writes the code, builds the plugin and puts it where your DAW can
+find it. It works on Mac and Windows and makes VST3 plugins (plus Audio Units
+on a Mac, for Logic and GarageBand), built on the [JUCE](https://juce.com)
+audio framework.
 
-You describe what you want the plugin to sound like and how the UI should feel. Your AI agent handles the architecture, DSP scaffolding, JUCE plumbing, and build pipeline. You stay in the creative seat.
+## Start here if you've never coded
 
-## What makes this different
+You need a Mac or a Windows PC, and the Claude or ChatGPT desktop app.
 
-**Real JUCE API grounding via MCP.** Most AI plugin scaffolds let the model improvise C++ from training data — which is how you end up with calls to `juce::Doesnt::Exist()` that compile-fail or, worse, silently produce wrong audio. This repo ships a [Model Context Protocol](https://modelcontextprotocol.io) server (`.mcp-servers/juce-docs/`) that gives the agent live access to real JUCE class signatures, so it looks up APIs instead of guessing. Your agent works from the actual JUCE 8 docs in real time. This is the single hardest-to-replicate feature here.
+1. On this page, click the green **Code** button, then **Download ZIP**.
+   Unzip it somewhere easy to find. On Windows, keep the path short, for
+   example `C:\Plugins\vst-plugin-builder`.
+2. Open the unzipped folder in the desktop app: in the Claude app, use Claude
+   Code and choose the folder; in the ChatGPT app, use Codex and choose the
+   folder.
+3. Paste this and press Enter:
 
-**It teaches as it builds.** Every phase narrates what it's doing in plain language — why it picked a particular DSP block, what `processBlock` is and what rules govern it, what code signing is for. By the end of building a plugin, you'll have a clearer mental model of how plugins actually work, not just a binary.
+   > I want to make my own audio plugin for my DAW. I have never written code.
+   > Please read START-HERE.md in this folder and guide me one step at a time.
 
-**Stage-gated verification.** The implementation phase runs in three verified stages (foundation → DSP → UI). The build is checked after each stage; if three fix attempts on the same error fail, the workflow stops and asks you rather than patching forever.
+The AI checks your computer, explains anything it needs to install (and how
+big it is) before asking you, then builds a working starter plugin you can
+load in your DAW. From there you describe the changes you want, one at a
+time. You don't type any commands; the app will ask before it runs things,
+and you can say no.
 
-**Working examples, not just templates.** Two example plugins ship in the repo and build out of the box: **underwater** (modulation effect) and **ReverbATron** (a harmonically-tracking reverb).
+Good to know:
 
-## Who this is for
+- It starts from one of two small, working plugins: **StarterEffect** (a
+  tape-style saturator with Drive, Tone and Mix) or **StarterSynth** (an
+  8-voice synth with waveform, filter, attack, release and volume). Your
+  plugin gets its own name and its own codes, so it won't clash with anyone
+  else's.
+- Both starters have a built-in safety stage: they can never output anything
+  above -1 dBFS, and broken audio becomes silence. Still, turn your speakers
+  down before you load a plugin for the first time.
+- On a Mac you need Apple's free Command Line Tools (about 2 GB) and CMake (a
+  free build tool, under 300 MB). Full Xcode is not needed. On Windows you
+  need Microsoft's free Visual Studio Build Tools (about 6 to 8 GB). The AI
+  installs only what is missing.
+- Tested most with Claude. The ChatGPT app reads the same instructions but
+  has been tested less. The Mac build steps were checked on a Mac with only
+  Apple's Command Line Tools. CI also builds the plugins on Windows, but the
+  Windows steps have not yet been tried on a student's PC. The guided flow
+  is new: if something goes wrong, please open an issue.
+- Can't install the developer tools? START-HERE.md also covers building on
+  GitHub's computers for free and downloading the finished installer.
 
-- **Producers and sound designers** who have plugin ideas but don't want to spend a year learning C++ before hearing them.
-- **Students** working through audio programming, DSP, and creative tool building.
-- **Developers** who want a structured, conversational workflow on top of JUCE 8 with sensible defaults already wired up.
+## The developer path
 
-## The five-phase workflow
+If you code, or once your first plugin works and you want something bigger,
+use the five-phase workflow. It is written as plain markdown in `prompts/`,
+so any coding agent can follow it:
 
-The instructions live in plain markdown at the repo root, in `prompts/`:
+1. **`prompts/dream.md`**: describe the plugin; get a creative brief,
+   parameter spec and UI concept.
+2. **`prompts/plan.md`**: DSP architecture, JUCE modules and a
+   `CMakeLists.txt` that compiles as an empty shell.
+3. **`prompts/implement.md`**: build it in three verified stages
+   (foundation, DSP, UI).
+4. **`prompts/deploy.md`**: clean Release build and install.
+5. **`prompts/installer.md`**: signed and notarized Mac `.pkg`, and Windows
+   `.exe` via CI.
 
-1. **`prompts/dream.md`** — Describe the plugin in plain language. Generates a creative brief, parameter spec, and UI concept.
-2. **`prompts/plan.md`** — Designs the DSP architecture, picks JUCE modules, and produces a `CMakeLists.txt` that compiles as an empty shell.
-3. **`prompts/implement.md`** — Builds the plugin in three verified stages. Validates the build at each one.
-4. **`prompts/deploy.md`** — Clean Release build, installs to your DAW's plugin folders.
-5. **`prompts/installer.md`** — Packages a macOS `.pkg` (and Windows `.exe` via CI) for distribution.
+In Claude Code these are `/dream`, `/plan`, `/implement`, `/deploy`,
+`/installer` and `/debug`. Full walkthrough in [WORKFLOW.md](WORKFLOW.md);
+other agents in [AGENTS.md](AGENTS.md).
 
-Each plugin lives in its own folder under `plugins/` with its own CMake config, source, and design notes.
-
-## Quick start (Claude Code)
+### Build from the command line
 
 ```bash
 git clone --recurse-submodules https://github.com/futureproofmusicschool/vst-plugin-builder
-cd vst-plugin-builder
-claude
-```
-
-Then:
-
-```
-/dream "shimmer reverb with pitch-shifted tails"
-```
-
-Follow the phases. Full walkthrough in [WORKFLOW.md](WORKFLOW.md).
-
-## Use with other agents
-
-The `prompts/` and `rules/` directories are agent-agnostic. Cursor, Cline, Aider, Continue, Windsurf, and any other coding agent that can read files and run shell commands can drive the workflow. The MCP server is also standard, so any MCP-aware agent can use it.
-
-See [AGENTS.md](AGENTS.md) for setup instructions per agent. Claude Code is the only first-class supported agent — others are tested less, but the architecture is open.
-
-## Prerequisites
-
-| Tool | Required | Install |
-|------|----------|---------|
-| CMake 3.22+ | Yes | `brew install cmake` |
-| Xcode Command Line Tools | Yes | `xcode-select --install` |
-| Xcode (full app) | For AU plugins | Mac App Store |
-| Node.js | Yes (for JUCE Docs MCP) | `brew install node` |
-| pluginval | Optional | `brew install pluginval` |
-| A coding agent | Yes | e.g. [Claude Code](https://claude.com/claude-code) |
-
-## Build from the command line
-
-If you want to build a plugin without an AI:
-
-```bash
-cd plugins/YourPlugin
+cd vst-plugin-builder/plugins/StarterEffect
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
+cmake --build build --config Release --parallel
+ctest --test-dir build -C Release --output-on-failure
 ```
+
+- JUCE is a git submodule pinned to JUCE 8.0.12. Without it (a ZIP download,
+  or a clone without submodules), `juce-setup.cmake` downloads the same
+  pinned commit once, checks its SHA-256, and shares it between all plugins.
+- On a Mac the build copies the plugin into `~/Library/Audio/Plug-Ins/`.
+  Turn that off with `-DPLUGIN_AUTO_INSTALL=OFF`. On Windows nothing is
+  copied, because `C:\Program Files\Common Files\VST3` needs administrator
+  rights; copy the `.vst3` there yourself.
+- Formats: VST3, AU (Mac only) and Standalone. JUCE 8 has no CLAP support.
+
+| Tool | Mac | Windows |
+|------|-----|---------|
+| Compiler | Xcode Command Line Tools (`xcode-select --install`) | Visual Studio Build Tools, "Desktop development with C++" |
+| CMake 3.22+ | Any install (Homebrew, or Kitware's download) | Included with the Build Tools |
+| pluginval | Optional, [official releases](https://github.com/Tracktion/pluginval/releases) | Same |
+| Node.js | Only for the optional JUCE Docs MCP server | Same |
+
+Agents are told to check JUCE APIs by reading the JUCE headers on disk,
+which match the pinned version. An optional MCP server that searches the
+online JUCE docs lives in `.mcp-servers/juce-docs/`; it is off by default.
+
+### What's in the repo
+
+- `plugins/StarterEffect`, `plugins/StarterSynth`: beginner starters, with
+  unit tests and offline render tests.
+- `plugins/underwater` (modulation effect) and `plugins/ReverbATron`
+  (pitch-tracking reverb): larger examples.
+- `shared/OutputSafety.h`: the output safety stage the starters use.
+- `prompts/`, `rules/`, `templates/`: the five-phase workflow.
 
 ## CI and distribution
 
-A GitHub Actions workflow (`.github/workflows/build-installer.yml`) builds Mac `.pkg` and Windows `.exe` installers. Trigger it manually from the Actions tab, or push a tag like `v1.0.0-YourPlugin` to auto-build and attach installers to a GitHub Release.
-
-> **Heads up — local code execution:** opening this repo in an MCP-aware agent starts a local Node.js subprocess (the MCP server defined in `.mcp.json`). The server fetches HTML from `docs.juce.com` and parses it with `cheerio`. If you cloned this repo from a fork or untrusted source, review `.mcp-servers/juce-docs/juce-docs-mcp-server/src/` before opening it. See [SECURITY.md](SECURITY.md).
+- **Plugin CI** builds and tests every plugin on macOS and Windows, runs
+  [pluginval](https://github.com/Tracktion/pluginval) at strictness 5 on each
+  VST3, and checks that a ZIP-style copy (no `.git`, no JUCE) builds
+  StarterEffect.
+- **Build Plugin Installers** builds a Mac `.pkg` and a Windows `.exe` for
+  one plugin. Run it from the Actions tab with the plugin's folder name, or
+  push a tag like `v1.0.0-YourPlugin` to attach installers to a GitHub
+  Release. These installers are not code-signed; see
+  `prompts/installer.md` for signing on a Mac.
 
 ## Project maintenance
 
-This public repository is maintained with GitHub-native automation:
+- Every pull request runs repository checks, builds and tests the optional
+  JUCE Docs MCP server, audits its production npm dependencies, and reviews
+  dependency changes for known high-severity vulnerabilities.
+- Dependabot checks weekly and groups updates. Patch updates auto-merge after
+  all required checks pass; minor and major updates wait for review.
+- CodeQL scans the MCP server's JavaScript and TypeScript.
 
-- Every pull request runs repository checks, builds and tests the JUCE Docs MCP server, audits production npm dependencies, and reviews dependency changes for known high-severity vulnerabilities.
-- Pull requests that touch plugin, JUCE, template, or plugin-convention files compile every bundled plugin on macOS.
-- Dependabot checks weekly, groups compatible updates into a small number of pull requests, and applies short cooldowns to routine releases. Security updates are grouped separately and are not delayed by cooldowns.
-- Dependabot patch updates enable squash auto-merge after all required checks pass; minor and major updates remain open for human review.
-- CodeQL scans the JavaScript and TypeScript MCP surface on relevant changes and on a weekly schedule.
-
-Release installers remain a deliberate operation: use the manual workflow or push a versioned plugin tag as described above.
-
-## License and contributions
+## Licences
 
 This repo is released under the [MIT License](LICENSE).
 
-JUCE is included as a submodule and is licensed separately under GPLv3 / commercial dual-license. Review [JUCE's licensing](https://juce.com/legal/juce-8-licence/) before distributing any plugin built with this repo, especially commercially. The bundled fonts in `resources/fonts/` are distributed by Indian Type Foundry under their own terms — verify before redistributing.
+JUCE has its own licence. You can use it for free under the GPLv3, which has
+conditions when you share or sell a plugin built with it (in short, you must
+share your plugin's source code under the GPL too), or under a paid
+commercial licence. Read [JUCE's licence](https://juce.com/legal/juce-8-licence/)
+before sharing or selling a plugin. The fonts in `resources/fonts/` are from
+Indian Type Foundry under their own terms. All bundled third-party
+components are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
-Pull requests, bug reports, and showcases welcome — see [CONTRIBUTING.md](CONTRIBUTING.md) for setup, conventions, and the release flow, and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) for community expectations. A full list of bundled third-party components is in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). For security issues, see [SECURITY.md](SECURITY.md).
-
-Happy plugin building.
+Pull requests, bug reports and showcases are welcome: see
+[CONTRIBUTING.md](CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+For security issues, see [SECURITY.md](SECURITY.md).
