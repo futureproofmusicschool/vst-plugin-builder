@@ -14,17 +14,16 @@ permissions:
   contents: read
 
 env:
-  # For tag pushes, extract plugin name from tag (e.g. v1.0.0-ReverbATron)
-  # For manual runs, use the input
-  PLUGIN_NAME: ${{ github.event.inputs.plugin_name || '' }}
   # Official Tracktion pluginval release. Checksums computed from the v1.0.4
   # release assets; update all three together when moving to a newer version.
   PLUGINVAL_VERSION: v1.0.4
   PLUGINVAL_SHA256_MACOS: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
   PLUGINVAL_SHA256_WINDOWS: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
+  # Oldest macOS the Mac builds run on. CMake reads this variable.
+  MACOSX_DEPLOYMENT_TARGET: '10.13'
 
 jobs:
-  # Resolve plugin name from tag if needed
+  # Work out which plugin to build, and read its name and version.
   resolve:
     runs-on: ubuntu-latest
     outputs:
@@ -39,12 +38,15 @@ jobs:
       - name: Resolve plugin name and metadata
         id: resolve
         shell: bash
+        env:
+          # Inputs go through env, never straight into the script.
+          INPUT_PLUGIN: ${{ github.event.inputs.plugin_name }}
         run: |
-          # Get plugin name from input or tag
-          if [ -n "${{ github.event.inputs.plugin_name }}" ]; then
-            PLUGIN="${{ github.event.inputs.plugin_name }}"
+          set -euo pipefail
+          if [ -n "$INPUT_PLUGIN" ]; then
+            PLUGIN="$INPUT_PLUGIN"
           else
-            # Extract from tag: v1.0.0-PluginName -> PluginName
+            # From a tag like v1.0.0-PluginName
             TAG="${GITHUB_REF#refs/tags/}"
             PLUGIN="${TAG#*-}"
             if [ "$PLUGIN" = "$TAG" ]; then
@@ -53,26 +55,39 @@ jobs:
             fi
           fi
 
-          # Verify plugin directory exists
-          if [ ! -d "plugins/$PLUGIN" ]; then
-            echo "::error::Plugin directory plugins/$PLUGIN not found"
+          if ! [[ "$PLUGIN" =~ ^[A-Za-z][A-Za-z0-9_]*$ ]]; then
+            echo "::error::Plugin folder name must be letters, digits and underscores"
+            exit 1
+          fi
+          if [ ! -f "plugins/$PLUGIN/CMakeLists.txt" ]; then
+            echo "::error::plugins/$PLUGIN/CMakeLists.txt not found"
             exit 1
           fi
 
-          # Extract metadata from CMakeLists.txt
+          # Read the identity block (comment lines are skipped).
           CMAKE="plugins/$PLUGIN/CMakeLists.txt"
-          VERSION=$(grep -oP 'VERSION\s+\K[0-9]+\.[0-9]+\.[0-9]+' "$CMAKE" | head -1)
-          DISPLAY_NAME=$(grep -oP 'PRODUCT_NAME\s+"\K[^"]+' "$CMAKE" || echo "$PLUGIN")
-          COMPANY_NAME=$(grep -oP 'COMPANY_NAME\s+"\K[^"]+' "$CMAKE" || echo "MyCompany")
-          BUNDLE_ID=$(grep -oP 'BUNDLE_ID\s+"\K[^"]+' "$CMAKE" || echo "com.mycompany.${PLUGIN,,}")
+          VERSION=$(grep -oP '^\s*project\(\s*\S+\s+VERSION\s+\K[0-9]+\.[0-9]+\.[0-9]+' "$CMAKE" | head -1 || true)
+          DISPLAY_NAME=$(grep -oP '^\s*PRODUCT_NAME\s+"\K[^"]+' "$CMAKE" | head -1 || true)
+          COMPANY_NAME=$(grep -oP '^\s*COMPANY_NAME\s+"\K[^"]+' "$CMAKE" | head -1 || true)
+          BUNDLE_ID=$(grep -oP '^\s*BUNDLE_ID\s+"\K[^"]+' "$CMAKE" | head -1 || true)
 
-          echo "plugin_name=$PLUGIN" >> "$GITHUB_OUTPUT"
-          echo "version=${VERSION:-1.0.0}" >> "$GITHUB_OUTPUT"
-          echo "display_name=${DISPLAY_NAME}" >> "$GITHUB_OUTPUT"
-          echo "company_name=${COMPANY_NAME}" >> "$GITHUB_OUTPUT"
-          echo "bundle_id=${BUNDLE_ID}" >> "$GITHUB_OUTPUT"
+          # The configure-time identity check enforces the same characters;
+          # checking here too keeps the installer scripts safe.
+          name_re='^[A-Za-z0-9][A-Za-z0-9 _-]*$'
+          company_re='^[A-Za-z0-9][A-Za-z0-9 ._-]*$'
+          bundle_re='^[a-z][a-z0-9]*(\.[a-z0-9-]+)+$'
+          [[ "$DISPLAY_NAME" =~ $name_re ]] || { echo "::error::PRODUCT_NAME has unsupported characters"; exit 1; }
+          [[ "$COMPANY_NAME" =~ $company_re ]] || { echo "::error::COMPANY_NAME has unsupported characters"; exit 1; }
+          [[ "$BUNDLE_ID" =~ $bundle_re ]] || { echo "::error::BUNDLE_ID must look like com.yourname.pluginname"; exit 1; }
 
-          echo "Building $DISPLAY_NAME v$VERSION"
+          {
+            echo "plugin_name=$PLUGIN"
+            echo "version=${VERSION:-1.0.0}"
+            echo "display_name=$DISPLAY_NAME"
+            echo "company_name=$COMPANY_NAME"
+            echo "bundle_id=$BUNDLE_ID"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $DISPLAY_NAME v${VERSION:-1.0.0}"
 
   build-mac:
     needs: resolve
@@ -90,18 +105,15 @@ jobs:
 
       - name: Build plugin
         run: |
-          cd plugins/$PLUGIN
-          # Universal binary, so the installer works on Apple Silicon and Intel Macs.
+          cd "plugins/$PLUGIN"
+          # Universal binary, so it works on Apple Silicon and Intel Macs.
           cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-          cmake --build build --config Release
+          cmake --build build --config Release --parallel 4
 
       - name: Run unit tests (if present)
         run: |
           if [ -f "plugins/$PLUGIN/tests/CMakeLists.txt" ]; then
-            cd "plugins/$PLUGIN/build"
-            ctest --output-on-failure
-          else
-            echo "No plugins/$PLUGIN/tests/CMakeLists.txt — skipping unit tests"
+            ctest --test-dir "plugins/$PLUGIN/build" -C Release --output-on-failure
           fi
 
       - name: Verify artifacts
@@ -120,18 +132,26 @@ jobs:
           ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
             --validate "plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release/VST3/${DISPLAY_NAME}.vst3"
 
+      - name: Zip the plugin files (for installing without the installer)
+        run: |
+          ARTIFACTS="plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release"
+          mkdir -p plugin-files
+          # ditto keeps the bundles' structure and signatures intact.
+          ditto -c -k --keepParent "$ARTIFACTS/VST3/${DISPLAY_NAME}.vst3" "plugin-files/${PLUGIN}-VST3-Mac.zip"
+          ditto -c -k --keepParent "$ARTIFACTS/AU/${DISPLAY_NAME}.component" "plugin-files/${PLUGIN}-AU-Mac.zip"
+          ls -la plugin-files
+
       - name: Create installer
         run: |
+          set -euo pipefail
           ARTIFACTS="plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release"
           INSTALLER_DIR="plugins/$PLUGIN/installer"
           mkdir -p "$INSTALLER_DIR/vst3-payload" "$INSTALLER_DIR/au-payload"
 
-          # Copy plugin bundles to payload directories
           # JUCE names artifacts using PRODUCT_NAME, not the CMake target name
           cp -R "$ARTIFACTS/VST3/${DISPLAY_NAME}.vst3" "$INSTALLER_DIR/vst3-payload/"
           cp -R "$ARTIFACTS/AU/${DISPLAY_NAME}.component" "$INSTALLER_DIR/au-payload/"
 
-          # Build component packages
           pkgbuild --root "$INSTALLER_DIR/vst3-payload" \
                    --install-location "/Library/Audio/Plug-Ins/VST3" \
                    --identifier "${BUNDLE_ID}.vst3" \
@@ -144,25 +164,24 @@ jobs:
                    --version "$VERSION" \
                    "$INSTALLER_DIR/au.pkg"
 
-          # Fill distribution.xml template
-          sed -e "s/{{DISPLAY_NAME}}/$DISPLAY_NAME/g" \
-              -e "s/{{VERSION}}/$VERSION/g" \
-              -e "s/{{COMPANY_NAME}}/$COMPANY_NAME/g" \
-              -e "s/{{BUNDLE_ID}}/$BUNDLE_ID/g" \
-              templates/distribution.xml.template > "$INSTALLER_DIR/distribution.xml"
+          # Fill the template with XML-escaped values (no sed, so a name
+          # can't break the file).
+          python3 scripts/fill-template.py xml templates/distribution.xml.template "$INSTALLER_DIR/distribution.xml"
 
-          # Build final installer
           productbuild --distribution "$INSTALLER_DIR/distribution.xml" \
                        --package-path "$INSTALLER_DIR/" \
                        --version "$VERSION" \
                        "$INSTALLER_DIR/${PLUGIN}-Installer-Mac.pkg"
 
-          # Clean up intermediate files
           rm -rf "$INSTALLER_DIR/vst3-payload" "$INSTALLER_DIR/au-payload"
           rm -f "$INSTALLER_DIR/vst3.pkg" "$INSTALLER_DIR/au.pkg" "$INSTALLER_DIR/distribution.xml"
-
-          echo "Mac installer created:"
           ls -lh "$INSTALLER_DIR/${PLUGIN}-Installer-Mac.pkg"
+
+      - name: Upload Mac plugin files
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: ${{ env.PLUGIN }}-Plugin-Files-Mac
+          path: plugin-files/
 
       - name: Upload Mac installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
@@ -185,27 +204,21 @@ jobs:
           submodules: recursive
 
       - name: Build plugin
+        shell: bash
         run: |
-          cd plugins/$env:PLUGIN
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
-          cmake --build build --config Release
+          cd "plugins/$PLUGIN"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF
+          cmake --build build --config Release --parallel 4
 
       - name: Run unit tests (if present)
         shell: bash
         run: |
           if [ -f "plugins/$PLUGIN/tests/CMakeLists.txt" ]; then
-            cd "plugins/$PLUGIN/build"
-            ctest --output-on-failure -C Release
-          else
-            echo "No plugins/$PLUGIN/tests/CMakeLists.txt — skipping unit tests"
+            ctest --test-dir "plugins/$PLUGIN/build" -C Release --output-on-failure
           fi
 
-      - name: Verify artifacts
-        run: |
-          Get-ChildItem "plugins/$env:PLUGIN/build/${env:PLUGIN}_artefacts/Release/VST3" -Recurse
-
       - name: Download pluginval (official release, checksum verified)
-        shell: powershell
+        shell: pwsh
         run: |
           $url = "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip"
           Invoke-WebRequest -Uri $url -OutFile pluginval.zip
@@ -214,43 +227,46 @@ jobs:
           Expand-Archive -Path pluginval.zip -DestinationPath pluginval -Force
 
       - name: Run pluginval (strictness 5)
-        shell: powershell
+        shell: pwsh
         run: |
-          $vst3 = "plugins/$env:PLUGIN/build/${env:PLUGIN}_artefacts/Release/VST3/${env:DISPLAY_NAME}.vst3"
+          $vst3 = "plugins/$env:PLUGIN/build/$($env:PLUGIN)_artefacts/Release/VST3/$($env:DISPLAY_NAME).vst3"
+          Get-Item -LiteralPath $vst3 | Out-Null
           .\pluginval\pluginval.exe --strictness-level 5 --validate-in-process --validate $vst3
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Collect the plugin file (for installing without the installer)
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path plugin-files | Out-Null
+          Copy-Item -Recurse -Force -LiteralPath "plugins/$env:PLUGIN/build/$($env:PLUGIN)_artefacts/Release/VST3/$($env:DISPLAY_NAME).vst3" -Destination plugin-files/
 
       - name: Install Inno Setup
         run: choco install innosetup -y --no-progress
 
       - name: Create installer
+        shell: bash
         run: |
-          $installerDir = "plugins/$env:PLUGIN/installer"
-          New-Item -ItemType Directory -Force -Path $installerDir
+          set -euo pipefail
+          INSTALLER_DIR="plugins/$PLUGIN/installer"
+          mkdir -p "$INSTALLER_DIR"
 
-          # Copy VST3 bundle to installer staging area
           # JUCE names artifacts using PRODUCT_NAME, not the CMake target name
-          $vst3Source = "plugins/$env:PLUGIN/build/${env:PLUGIN}_artefacts/Release/VST3/${env:DISPLAY_NAME}.vst3"
-          Copy-Item -Recurse -Force $vst3Source "$installerDir/"
+          cp -R "plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release/VST3/${DISPLAY_NAME}.vst3" "$INSTALLER_DIR/"
 
-          # Fill Inno Setup template
-          $template = Get-Content "templates/installer.iss.template" -Raw
-          $script = $template `
-            -replace '\{\{PLUGIN_NAME\}\}', $env:DISPLAY_NAME `
-            -replace '\{\{OUTPUT_NAME\}\}', $env:PLUGIN `
-            -replace '\{\{DISPLAY_NAME\}\}', $env:DISPLAY_NAME `
-            -replace '\{\{VERSION\}\}', $env:VERSION `
-            -replace '\{\{COMPANY_NAME\}\}', $env:COMPANY_NAME
-          Set-Content -Path "$installerDir/installer.iss" -Value $script
+          # Fill the template with Inno-escaped values. AppId comes from the
+          # bundle id, so every version of this plugin upgrades the same install.
+          python scripts/fill-template.py inno templates/installer.iss.template "$INSTALLER_DIR/installer.iss"
 
-          # Build installer
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$installerDir/installer.iss"
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "$INSTALLER_DIR/installer.iss"
 
-          # Clean up staging files
-          Remove-Item -Recurse -Force "$installerDir/${env:DISPLAY_NAME}.vst3"
-          Remove-Item -Force "$installerDir/installer.iss"
+          rm -rf "$INSTALLER_DIR/${DISPLAY_NAME}.vst3" "$INSTALLER_DIR/installer.iss"
+          ls -l "$INSTALLER_DIR/${PLUGIN}-Installer-Windows.exe"
 
-          Write-Host "Windows installer created:"
-          Get-ChildItem "$installerDir/${env:PLUGIN}-Installer-Windows.exe"
+      - name: Upload Windows plugin file
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: ${{ env.PLUGIN }}-Plugin-Files-Windows
+          path: plugin-files/
 
       - name: Upload Windows installer
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
@@ -284,8 +300,8 @@ jobs:
             ## ${{ needs.resolve.outputs.display_name }} ${{ needs.resolve.outputs.version }}
 
             ### Installation
-            - **Mac**: Download the `.pkg` file and double-click to install. Choose VST3 and/or AU formats.
-            - **Windows**: Download the `.exe` file and run the installer. VST3 plugin will be installed automatically.
+            - **Mac**: Download the `.pkg` file and double-click to install. Choose VST3 and/or AU formats. It asks for an administrator password.
+            - **Windows**: Download the `.exe` file and run the installer. It asks for administrator permission.
 
             ### Plugin Locations After Install
             | Platform | Format | Location |
@@ -294,7 +310,7 @@ jobs:
             | Mac | AU | `/Library/Audio/Plug-Ins/Components/` |
             | Windows | VST3 | `C:\Program Files\Common Files\VST3\` |
 
-            After installing, rescan plugins in your DAW.
+            After installing, restart your DAW and rescan plugins.
           files: |
             ${{ needs.resolve.outputs.plugin_name }}-Installer-Mac.pkg
             ${{ needs.resolve.outputs.plugin_name }}-Installer-Windows.exe

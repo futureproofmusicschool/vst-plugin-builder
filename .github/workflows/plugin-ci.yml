@@ -37,10 +37,16 @@ env:
   PLUGINVAL_VERSION: v1.0.4
   PLUGINVAL_SHA256_MACOS: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
   PLUGINVAL_SHA256_WINDOWS: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
+  # Oldest macOS the Mac builds run on. CMake reads this variable.
+  MACOSX_DEPLOYMENT_TARGET: '10.13'
+
+# Every job only runs in the main repository, not in students' forks: a fork
+# uses the "Build Plugin Installers" workflow on demand instead.
 
 jobs:
   discover:
     name: Discover plugin projects
+    if: github.repository == 'futureproofmusicschool/vst-plugin-builder'
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.plugins.outputs.json }}
@@ -62,6 +68,7 @@ jobs:
   build:
     name: ${{ matrix.plugin }} (${{ matrix.os }})
     needs: discover
+    if: github.repository == 'futureproofmusicschool/vst-plugin-builder'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -126,38 +133,52 @@ jobs:
           "$pv" --strictness-level 5 --validate-in-process --validate "${vst3s[0]}"
 
   no-git-copy:
-    # A student who uses "Download ZIP" gets no .git folder and an empty JUCE
-    # folder. This proves that kind of copy still configures, builds and tests.
-    name: Download ZIP copy builds StarterEffect
-    runs-on: macos-latest
+    # A student who downloads the project without Git gets no .git folder and
+    # an empty JUCE folder, often in a folder whose path contains a space
+    # ("Music Tools"). This proves that kind of copy configures, builds,
+    # tests and installs StarterEffect with the default settings, on both
+    # systems. On Windows that also checks the per-user VST3 install.
+    name: No-Git copy builds StarterEffect (${{ matrix.os }})
+    if: github.repository == 'futureproofmusicschool/vst-plugin-builder'
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
 
-      - name: Make a copy with no .git and no JUCE
+      - name: Make a copy with no .git and no JUCE, in a path with a space
         shell: bash
         run: |
           set -euo pipefail
-          copy="$RUNNER_TEMP/zip-copy"
+          copy="$RUNNER_TEMP/Music Tools/vst-plugin-builder"
           mkdir -p "$copy"
           git archive --format=tar HEAD | tar -x -C "$copy"
           test ! -e "$copy/.git"
           test ! -e "$copy/JUCE/CMakeLists.txt"
           test ! -e "$copy/build"
 
-      - name: Build and test StarterEffect
+      - name: Build, test and install StarterEffect with default settings
         shell: bash
         run: |
           set -euo pipefail
-          cd "$RUNNER_TEMP/zip-copy/plugins/StarterEffect"
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF
+          cd "$RUNNER_TEMP/Music Tools/vst-plugin-builder/plugins/StarterEffect"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
           cmake --build build --config Release --parallel 4
           ctest --test-dir build --build-config Release --output-on-failure
           ls -d ../../build/juce-*/modules
-          ls "build/StarterEffect_artefacts/Release/VST3"
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            installed="$(cygpath -u "$LOCALAPPDATA")/Programs/Common/VST3/Starter Effect.vst3"
+          else
+            installed="$HOME/Library/Audio/Plug-Ins/VST3/Starter Effect.vst3"
+          fi
+          test -d "$installed" || { echo "::error::Not installed at $installed"; exit 1; }
+          echo "Installed at $installed"
 
   result:
     name: Plugin CI
-    if: always()
+    if: always() && github.repository == 'futureproofmusicschool/vst-plugin-builder'
     needs: [discover, build, no-git-copy]
     runs-on: ubuntu-latest
     steps:
