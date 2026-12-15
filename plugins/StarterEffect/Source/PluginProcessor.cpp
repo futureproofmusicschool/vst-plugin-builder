@@ -25,9 +25,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout StarterEffectProcessor::crea
                                .withValueFromStringFunction ([] (const juce::String& s)
                                                              { return s.getFloatValue() / 100.0f; });
 
-    auto decibels = Attributes().withLabel ("dB")
-                                .withStringFromValueFunction ([] (float v, int)
-                                                              { return juce::String (v, 1) + " dB"; });
+    auto decibels = Attributes().withStringFromValueFunction ([] (float v, int)
+                                                              { return juce::String (v, 1) + " dB"; })
+                                .withValueFromStringFunction ([] (const juce::String& s)
+                                                              { return s.getFloatValue(); });
 
     return {
         std::make_unique<Float> (juce::ParameterID { "drive", 1 }, "Drive",

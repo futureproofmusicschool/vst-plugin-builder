@@ -30,14 +30,26 @@ juce::AudioProcessorValueTreeState::ParameterLayout StarterSynthProcessor::creat
         return range;
     };
 
+    // Each readout turns the value into text, and turns typed text back into
+    // a value, so typing "2 kHz" or "250 ms" into a readout works.
     auto hertz = Attributes().withStringFromValueFunction ([] (float v, int)
     {
         return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (juce::roundToInt (v)) + " Hz";
+    })
+    .withValueFromStringFunction ([] (const juce::String& s)
+    {
+        const bool kilo = s.containsIgnoreCase ("k");
+        return s.getFloatValue() * (kilo ? 1000.0f : 1.0f);
     });
 
     auto seconds = Attributes().withStringFromValueFunction ([] (float v, int)
     {
         return v >= 1.0f ? juce::String (v, 2) + " s" : juce::String (juce::roundToInt (v * 1000.0f)) + " ms";
+    })
+    .withValueFromStringFunction ([] (const juce::String& s)
+    {
+        const bool milli = s.containsIgnoreCase ("ms");
+        return s.getFloatValue() * (milli ? 0.001f : 1.0f);
     });
 
     auto percent = Attributes().withStringFromValueFunction ([] (float v, int)
@@ -45,9 +57,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout StarterSynthProcessor::creat
                                .withValueFromStringFunction ([] (const juce::String& s)
                                                              { return s.getFloatValue() / 100.0f; });
 
-    auto decibels = Attributes().withLabel ("dB")
-                                .withStringFromValueFunction ([] (float v, int)
-                                                              { return juce::String (v, 1) + " dB"; });
+    auto decibels = Attributes().withStringFromValueFunction ([] (float v, int)
+                                                              { return juce::String (v, 1) + " dB"; })
+                                .withValueFromStringFunction ([] (const juce::String& s)
+                                                              { return s.getFloatValue(); });
 
     return {
         std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { "wave", 1 }, "Waveform",

@@ -102,6 +102,22 @@ int main()
             }
     }
 
+    // Typing into a value readout: text turns back into the right value.
+    {
+        StarterSynthProcessor p;
+        auto valueFor = [&p] (const char* id, const char* text)
+        {
+            auto* param = p.parameters.getParameter (id);
+            return param->convertFrom0to1 (param->getValueForText (text));
+        };
+        CHECK (std::abs (valueFor ("cutoff", "2 kHz") - 2000.0f) < 1.0f, "typing 2 kHz sets 2000 Hz");
+        CHECK (std::abs (valueFor ("cutoff", "500 Hz") - 500.0f) < 1.0f, "typing 500 Hz sets 500 Hz");
+        CHECK (std::abs (valueFor ("attack", "250 ms") - 0.25f) < 0.001f, "typing 250 ms sets 0.25 s");
+        CHECK (std::abs (valueFor ("release", "2 s") - 2.0f) < 0.001f, "typing 2 s sets 2 s");
+        CHECK (std::abs (valueFor ("volume", "-12.0 dB") + 12.0f) < 0.01f, "typing -12 dB sets -12 dB");
+        CHECK (p.parameters.getParameter ("volume")->getLabel().isEmpty(), "no separate unit label, so hosts don't show dB twice");
+    }
+
     // At the default settings, a big chord must stay under the safety
     // ceiling on its own: the safety stage is a net, not part of the sound.
     for (float wave : { 0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f })
