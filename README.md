@@ -20,9 +20,9 @@ You need a Mac or a Windows PC, and the Claude or ChatGPT desktop app.
 1. On this page, click the green **Code** button, then **Download ZIP**.
    Unzip it somewhere easy to find. On Windows, keep the path short, for
    example `C:\Plugins\vst-plugin-builder`.
-2. Open the unzipped folder in the desktop app: in the Claude app, use Claude
-   Code and choose the folder; in the ChatGPT app, use Codex and choose the
-   folder.
+2. Open the unzipped folder in the desktop app. In the Claude app this is
+   Claude Code; in the ChatGPT app it is Codex. Both let you pick a folder
+   to work in.
 3. Paste this and press Enter:
 
    > I want to make my own audio plugin for my DAW. I have never written code.
@@ -48,11 +48,12 @@ Good to know:
   free build tool, under 300 MB). Full Xcode is not needed. On Windows you
   need Microsoft's free Visual Studio Build Tools (about 6 to 8 GB). The AI
   installs only what is missing.
-- Tested most with Claude. The ChatGPT app reads the same instructions but
-  has been tested less. The Mac build steps were checked on a Mac with only
-  Apple's Command Line Tools. CI also builds the plugins on Windows, but the
-  Windows steps have not yet been tried on a student's PC. The guided flow
-  is new: if something goes wrong, please open an issue.
+- The guide is new and written for both apps; it has not yet been tried with
+  students in either. The repo's longer workflow has mostly been used with
+  Claude, so expect ChatGPT to be the less tested of the two. The Mac build
+  steps were checked on a Mac with only Apple's Command Line Tools. CI also
+  builds the plugins on Windows, but the Windows steps have not yet been
+  tried on a student's PC. If something goes wrong, please open an issue.
 - Can't install the developer tools? START-HERE.md also covers building on
   GitHub's computers for free and downloading the finished installer.
 

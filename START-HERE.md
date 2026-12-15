@@ -311,7 +311,10 @@ path works but is slow: every change means uploading files and waiting about
    **Run workflow**, type the folder name (for example `FuzzCloud`) and click
    the green **Run workflow** button.
 6. When the run has a green tick, they scroll to **Artifacts** at the bottom
-   of the run page and download the Mac or Windows installer.
+   of the run page and download the Mac or Windows installer. It arrives as
+   a `.zip` file; opening the zip gives the installer (`.pkg` on Mac, `.exe`
+   on Windows). The Mac installer works on both Apple Silicon and Intel
+   Macs.
 7. Installing:
    - **Mac:** the installer is not signed by a registered Apple developer, so
      macOS blocks it at first. After the warning, open System Settings >
