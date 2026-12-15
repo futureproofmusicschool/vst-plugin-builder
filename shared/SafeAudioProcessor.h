@@ -7,7 +7,7 @@
 // by accident.
 //
 //   Your plugin                         This class
-//   -----------                         ----------
+//
 //   prepareAudio()    <- called by      prepareToPlay()
 //   processAudio()    <- called by      processBlock(), then the safety stage
 //   resetAudio()      <- called by      reset(), and after a safety fault

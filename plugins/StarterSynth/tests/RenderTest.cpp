@@ -170,6 +170,116 @@ static void testNanFromHostIsHarmless()
     CHECK (later > 0.01f, "the synth keeps playing");
 }
 
+// A deliberately broken synth: the same plugin, but its sound code writes a
+// NaN into one block. This drives a real fault through the instrument's
+// safety path: mute, DSP reset, silence, fade back, and notes play again.
+class BrokenOnceSynth : public StarterSynthProcessor
+{
+public:
+    int breakAtBlock = -1, block = 0;
+protected:
+    void processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi) override
+    {
+        StarterSynthProcessor::processAudio (buffer, midi);
+        if (block++ == breakAtBlock)
+            buffer.setSample (0, 100, std::numeric_limits<float>::quiet_NaN());
+    }
+};
+
+static void testFaultIsMutedAndSynthRecovers()
+{
+    BrokenOnceSynth p;
+    p.breakAtBlock = 10;
+    p.prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> buffer (2, 512);
+    bool finite = true, silentDuringHold = true;
+    float afterRecovery = 0.0f;
+    const int holdBlocks = (int) (0.45 * 48000.0 / 512);
+    for (int b = 0; b < 200; ++b)
+    {
+        juce::MidiBuffer midi;
+        // A held chord, and after the mute a fresh note.
+        if (b == 0)
+            for (int note : { 48, 55, 60, 64 })
+                midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 100), 0);
+        if (b == 100)
+            midi.addEvent (juce::MidiMessage::noteOn (1, 67, (juce::uint8) 100), 0);
+        p.processBlock (buffer, midi);
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < 512; ++i)
+                finite = finite && std::isfinite (buffer.getSample (c, i));
+        if (b > 10 && b <= 10 + holdBlocks && buffer.getMagnitude (0, 512) != 0.0f)
+            silentDuringHold = false;
+        if (b > 105)
+            afterRecovery = std::max (afterRecovery, buffer.getMagnitude (0, 512));
+    }
+    CHECK (finite, "the NaN never reaches the output");
+    CHECK (p.getSafetyTrips() == 1, "the fault trips the safety stage once");
+    CHECK (silentDuringHold, "the output is silent while the safety stage holds");
+    CHECK (p.getSafetyState() == OutputSafety::State::ok, "the safety stage is back to normal");
+    CHECK (afterRecovery > 0.01f, "a new note plays after the mute");
+}
+
+static void testStackedResonantNotesDontTrip()
+{
+    // The loudest sane case: eight copies of one note, all starting on the
+    // same sample (so they add up exactly), sustain pedal down, the filter
+    // cutoff right on the note, full resonance and volume.
+    for (float wave : { 0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f })
+    {
+        StarterSynthProcessor p;
+        auto set = [&p] (const char* id, float plain)
+        {
+            auto* param = p.parameters.getParameter (id);
+            param->setValueNotifyingHost (param->convertTo0to1 (plain));
+        };
+        p.parameters.getParameter ("wave")->setValueNotifyingHost (wave);
+        set ("cutoff", 220.0f);   // A3
+        set ("resonance", 1.0f);
+        set ("volume", 0.0f);
+        set ("attack", 0.001f);
+        p.prepareToPlay (48000.0, 512);
+        juce::AudioBuffer<float> buffer (2, 512);
+        float peakBeforeCeiling = 0.0f;
+        for (int b = 0; b < 200; ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0)
+            {
+                midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+                for (int copy = 0; copy < 8; ++copy)
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 57, (juce::uint8) 127), 0);
+            }
+            p.processBlock (buffer, midi);
+            peakBeforeCeiling = std::max (peakBeforeCeiling, buffer.getMagnitude (0, 512));
+        }
+        std::printf ("  8 stacked notes at the resonant peak, wave %.2f: trips %d\n", wave, p.getSafetyTrips());
+        CHECK (p.getSafetyTrips() == 0, "eight stacked notes at full resonance don't trip the safety stage");
+    }
+
+    // The same note pressed eight times in a row with the pedal down.
+    StarterSynthProcessor p;
+    p.parameters.getParameter ("resonance")->setValueNotifyingHost (1.0f);
+    p.parameters.getParameter ("volume")->setValueNotifyingHost (1.0f);
+    auto* cutoff = p.parameters.getParameter ("cutoff");
+    cutoff->setValueNotifyingHost (cutoff->convertTo0to1 (220.0f));
+    p.prepareToPlay (48000.0, 512);
+    juce::AudioBuffer<float> buffer (2, 512);
+    for (int b = 0; b < 200; ++b)
+    {
+        juce::MidiBuffer midi;
+        if (b == 0)
+            midi.addEvent (juce::MidiMessage::controllerEvent (1, 64, 127), 0);
+        if (b < 80 && b % 10 == 0)
+        {
+            midi.addEvent (juce::MidiMessage::noteOn (1, 57, (juce::uint8) 127), 1);
+            midi.addEvent (juce::MidiMessage::noteOff (1, 57), 300);
+        }
+        p.processBlock (buffer, midi);
+    }
+    CHECK (p.getSafetyTrips() == 0, "one note pressed eight times with the pedal down doesn't trip");
+}
+
 static void testTypedValues()
 {
     StarterSynthProcessor p;
@@ -232,6 +342,8 @@ int main()
     juce::ScopedJuceInitialiser_GUI juce;
     testParameterSweep();
     testNanFromHostIsHarmless();
+    testFaultIsMutedAndSynthRecovers();
+    testStackedResonantNotesDontTrip();
     testTypedValues();
     testDefaultChordHeadroom();
     testStateRoundTrip();

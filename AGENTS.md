@@ -5,8 +5,9 @@
 If the person is new to coding, or just asks for help making a plugin, follow
 **[START-HERE.md](START-HERE.md)**. It is the beginner path and works in any
 agent that can read files and run commands, including the ChatGPT desktop app
-(Codex) and the Claude desktop app. It needs no Node.js, no Homebrew and no
-Git.
+(Codex) and the Claude desktop app. It needs no Node.js and no Homebrew. Git
+is only used if the person asks for checkpoints ("Save a checkpoint of this
+project"); START-HERE.md explains how.
 
 The rest of this file is for the five-phase workflow (the long path) and for
 developers. [CLAUDE.md](CLAUDE.md) has the build commands, conventions and

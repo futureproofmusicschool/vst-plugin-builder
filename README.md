@@ -59,8 +59,8 @@ Good to know:
   they can still be loud. Turn your speakers down before you load a plugin
   for the first time.
 - On a Mac you need Apple's free Command Line Tools (about 2 GB) and CMake (a
-  free build tool, under 300 MB); neither needs an administrator password,
-  and full Xcode is not needed. On Windows you need Microsoft's free Visual
+  free build tool, under 300 MB). Full Xcode is not needed. On a standard
+  Mac account, Apple's installer may ask for an administrator's password. On Windows you need Microsoft's free Visual
   Studio Build Tools (about 6 to 8 GB), and **installing them needs an
   administrator**. After that, building and installing your plugin doesn't.
   The AI installs only what is missing.

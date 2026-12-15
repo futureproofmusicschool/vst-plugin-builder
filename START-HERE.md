@@ -85,7 +85,9 @@ tell them to reopen it in the app from the new place.
 You need two things. Full Xcode is **not** needed: VST3 and AU plugins both
 build with Apple's Command Line Tools alone (tested on macOS 15 with only the
 Command Line Tools: both formats built, and the AUs passed Apple's `auval`
-check). Neither install needs an administrator password.
+check). On a standard (non-administrator) Mac account, Apple's installer for
+the Command Line Tools may ask for an administrator's name and password;
+CMake installed as shown below does not.
 
 1. **Apple's Command Line Tools** (Apple's free developer tools, about 2 GB,
    usually 10 to 30 minutes).
@@ -425,8 +427,9 @@ use this route.
    https://github.com/futureproofmusicschool/vst-plugin-builder and click
    **Fork**, then **Create fork**.
 2. In their copy, they click the **Actions** tab and the green button that
-   enables workflows. (Only "Build Plugin Installers" is meant to run in a
-   copy; the other checks skip themselves.)
+   enables workflows. Only "Build Plugin Installers" matters for them. Other
+   checks may also run when they upload files; their results can be
+   ignored.
 3. You prepare their plugin folder for upload: copy `plugins/<FolderName>`
    without its `build` folder to a folder they can find easily, outside any
    synced folder.

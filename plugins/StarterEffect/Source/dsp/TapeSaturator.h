@@ -46,12 +46,14 @@ public:
         mix.current     = mix.target;
     }
 
+    // Each setter ignores a value that isn't a real number (NaN or infinity),
+    // so a bad value from a host can't break the sound.
     // Drive in decibels: 0 dB is clean-ish, 24 dB is heavily saturated.
-    void setDriveDb (float db)        { driveDb.target = std::clamp (db, 0.0f, 24.0f); }
+    void setDriveDb (float db)        { if (std::isfinite (db)) driveDb.target = std::clamp (db, 0.0f, 24.0f); }
     // Tone from 0 (dark) to 1 (bright).
-    void setTone (float zeroToOne)    { tone.target = std::clamp (zeroToOne, 0.0f, 1.0f); }
+    void setTone (float zeroToOne)    { if (std::isfinite (zeroToOne)) tone.target = std::clamp (zeroToOne, 0.0f, 1.0f); }
     // Mix from 0 (only the dry input) to 1 (only the saturated sound).
-    void setMix (float zeroToOne)     { mix.target = std::clamp (zeroToOne, 0.0f, 1.0f); }
+    void setMix (float zeroToOne)     { if (std::isfinite (zeroToOne)) mix.target = std::clamp (zeroToOne, 0.0f, 1.0f); }
 
     // Processes audio in place. channels[c] points at numSamples samples.
     void process (float* const* channels, int numChannels, int numSamples)

@@ -200,6 +200,11 @@ public:
             const float g = (float) std::tan (pi * cutoff / sampleRate);
             const float k = 2.0f - 1.9f * resonance.current;   // lower k = more resonance
             const float a1 = 1.0f / (1.0f + g * (g + k));
+            // Resonance makes the filter much louder right at the cutoff
+            // (up to 20 dB). Turning the input down as resonance goes up
+            // keeps that peak in check, at the cost of some low end at high
+            // resonance, like many classic synths.
+            const float resonanceCompensation = std::sqrt (0.5f * k);
 
             float sum = 0.0f;
 
@@ -244,7 +249,7 @@ public:
 
                 // Filter (low-pass output). v2 is the filtered sample;
                 // ic1 and ic2 are the filter's memory between samples.
-                const float v3 = osc - v.ic2;
+                const float v3 = osc * resonanceCompensation - v.ic2;
                 const float v1 = a1 * v.ic1 + g * a1 * v3;
                 const float v2 = v.ic2 + g * v1;
                 v.ic1 = 2.0f * v1 - v.ic1;

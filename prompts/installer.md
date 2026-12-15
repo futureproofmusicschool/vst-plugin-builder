@@ -236,15 +236,15 @@ Windows installers are `.exe` files made with [Inno Setup](https://jrsoftware.or
 3. In PowerShell, from the repo root, fill the template and compile it (the same steps the workflow runs):
 
    ```powershell
-   $plugin = "[PluginName]"; $display = "[DisplayName]"; $version = "[VERSION]"; $company = "[COMPANY_NAME]"
-   $dir = "plugins/$plugin/installer"
+   $env:PLUGIN = "[PluginName]"; $env:DISPLAY_NAME = "[DisplayName]"; $env:VERSION = "[VERSION]"
+   $env:COMPANY_NAME = "[COMPANY_NAME]"; $env:BUNDLE_ID = "[BUNDLE_ID]"
+   $dir = "plugins/$env:PLUGIN/installer"
    New-Item -ItemType Directory -Force -Path $dir | Out-Null
-   Copy-Item -Recurse -Force "plugins/$plugin/build/${plugin}_artefacts/Release/VST3/$display.vst3" "$dir/"
-   (Get-Content templates/installer.iss.template -Raw) `
-     -replace '\{\{PLUGIN_NAME\}\}', $display -replace '\{\{OUTPUT_NAME\}\}', $plugin `
-     -replace '\{\{DISPLAY_NAME\}\}', $display -replace '\{\{VERSION\}\}', $version `
-     -replace '\{\{COMPANY_NAME\}\}', $company | Set-Content "$dir/installer.iss"
+   Copy-Item -Recurse -Force -LiteralPath "plugins/$env:PLUGIN/build/$($env:PLUGIN)_artefacts/Release/VST3/$($env:DISPLAY_NAME).vst3" -Destination "$dir/"
+   python scripts/fill-template.py inno templates/installer.iss.template "$dir/installer.iss"
    & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$dir/installer.iss"
    ```
+
+   `scripts/fill-template.py` fills every placeholder, including `AppId` (the bundle id plus `.vst3`, so each plugin gets its own stable id and a newer version upgrades the old one), and escapes the names for Inno Setup. It needs Python; the GitHub workflow is the easier route.
 
 The result is `plugins/[PluginName]/installer/[PluginName]-Installer-Windows.exe`. It is not code-signed, so Windows SmartScreen shows "Windows protected your PC" until the user clicks More info, then Run anyway. Signing it needs a Windows code-signing certificate, which this repo does not set up.
