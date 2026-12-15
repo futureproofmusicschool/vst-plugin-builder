@@ -154,7 +154,8 @@ jobs:
           set -euo pipefail
           copy="$RUNNER_TEMP/Music Tools/vst-plugin-builder"
           mkdir -p "$copy"
-          git archive --format=tar HEAD | tar -x -C "$copy"
+          # cd first: on Windows, tar misreads the drive letter in -C "D:\...".
+          git archive --format=tar HEAD | (cd "$copy" && tar -x)
           test ! -e "$copy/.git"
           test ! -e "$copy/JUCE/CMakeLists.txt"
           test ! -e "$copy/build"
