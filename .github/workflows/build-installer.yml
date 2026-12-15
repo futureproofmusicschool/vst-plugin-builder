@@ -132,6 +132,16 @@ jobs:
           ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
             --validate "plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release/VST3/${DISPLAY_NAME}.vst3"
 
+      - name: Seal the plugin bundles with an ad-hoc signature
+        run: |
+          # The linker only signs the binary inside each bundle; sealing the
+          # whole bundle lets macOS verify it after it is downloaded.
+          ARTIFACTS="plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release"
+          codesign --force --sign - "$ARTIFACTS/VST3/${DISPLAY_NAME}.vst3"
+          codesign --force --sign - "$ARTIFACTS/AU/${DISPLAY_NAME}.component"
+          codesign --verify --strict "$ARTIFACTS/VST3/${DISPLAY_NAME}.vst3"
+          codesign --verify --strict "$ARTIFACTS/AU/${DISPLAY_NAME}.component"
+
       - name: Zip the plugin files (for installing without the installer)
         run: |
           ARTIFACTS="plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release"

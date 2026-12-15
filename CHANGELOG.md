@@ -12,7 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Starter plugins `StarterEffect` (tape-style saturation: Drive, Tone, Mix) and `StarterSynth` (8-voice synth: waveform, cutoff, resonance, attack, release, volume), with resizable dark UIs and DSP, safety and offline render tests run by ctest.
 - `shared/SafeAudioProcessor.h` and `shared/OutputSafety.h`: a base processor with a `final` `processBlock` that always runs the safety stage after the plugin's `processAudio`. A NaN, infinity or runaway sample (above +12 dBFS for instruments, 4 x the block's input peak for effects) mutes at once, resets the DSP, holds 0.5 s and fades back in over 50 ms; three faults in 5 s keep it muted until reset or reload. Instruments also have a -1 dBFS ceiling; effects have none, so clean hot signals pass unchanged.
 - Configure-time identity check in `juce-setup.cmake` (starter codes in a copy, clashing codes or product names, unsupported characters, folder and project name mismatch).
-- StarterSynth: fast all-sound-off, sustain pedal, pitch bend (2 semitones).
+- StarterSynth: fast all-sound-off, sustain pedal, pitch bend (2 semitones), and resonance that lowers the filter input so full resonance can't trip the safety stage.
 - Render tests sweep every parameter the plugin reports and fail if the safety stage fires on sane input.
 - `scripts/fill-template.py`: escapes names when filling installer templates.
 - `juce-setup.cmake`: every plugin uses `./JUCE` when present and otherwise downloads the same pinned JUCE commit once (SHA-256 checked), shared by all plugins. A Download ZIP copy now builds.
@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Builds install into per-user plugin folders, with no administrator rights: `~/Library/Audio/Plug-Ins` on Mac and `%LOCALAPPDATA%\Programs\Common\VST3` on Windows (`PLUGIN_AUTO_INSTALL`), instead of JUCE's Windows default in Program Files.
 - JUCE moved from 8.0.12 to 8.0.18-security (submodule and download pin).
 - The JUCE download reports a network failure and a fingerprint mismatch separately.
-- Plugin CI skips student forks, and its no-Git job runs on macOS and Windows from a path with a space. The installer workflow passes inputs through env, escapes names, uses a stable Inno AppId, targets macOS 10.13, and uploads the plain plugin files as well as installers.
+- Plugin CI skips student forks, and its no-Git job runs on macOS and Windows from a path with a space. The installer workflow passes inputs through env, escapes names, uses a stable Inno AppId, targets macOS 10.13, and uploads the plain plugin files (Mac bundles sealed with an ad-hoc signature so they verify after download) as well as installers.
 - START-HERE.md: project location check, app permission steps, per-user Windows install, checkpoint phrases backed by local Git commits, GitHub route via plain plugin files, quit the DAW before building, `--parallel 4`.
 - README beginner steps: empty folder, open it in the app, one prompt that downloads a fresh copy.
 - `.claude/settings.json` uses prefix rules for configure, build and test only.
