@@ -30,6 +30,7 @@ StarterSynthEditor::StarterSynthEditor (StarterSynthProcessor& p)
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio ((double) baseWidth / baseHeight);
     setSize (baseWidth, baseHeight);
+    startTimerHz (10);
 }
 
 StarterSynthEditor::~StarterSynthEditor()
@@ -59,6 +60,18 @@ void StarterSynthEditor::paint (juce::Graphics& g)
     g.drawText (JucePlugin_Name, getLocalBounds().removeFromTop (juce::roundToInt (48 * scale)).reduced (juce::roundToInt (20 * scale), 0),
                 juce::Justification::centredLeft);
 
+    // Safety message, shown only while the output is muted by a fault.
+    if (shownSafetyState != OutputSafety::State::ok)
+    {
+        g.setColour (juce::Colour (0xffff5a5a));
+        g.setFont (juce::FontOptions (13.0f * scale, juce::Font::bold));
+        g.drawText (shownSafetyState == OutputSafety::State::latched
+                        ? "Muted: sound kept going out of range. Reload the plugin."
+                        : "Muted for a moment: sound went out of range",
+                    getLocalBounds().removeFromTop (juce::roundToInt (48 * scale)).reduced (juce::roundToInt (20 * scale), 0),
+                    juce::Justification::centredRight);
+    }
+
     g.setColour (Palette::panel);
     g.fillRoundedRectangle (getLocalBounds().toFloat().withTrimmedTop (48.0f * scale).reduced (12.0f * scale), 10.0f * scale);
 }
@@ -87,5 +100,15 @@ void StarterSynthEditor::resized()
         knob->slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false,
                                       column.getWidth(), juce::roundToInt (22 * scale));
         knob->slider.setBounds (column);
+    }
+}
+
+void StarterSynthEditor::timerCallback()
+{
+    const auto state = pluginProcessor.getSafetyState();
+    if (state != shownSafetyState)
+    {
+        shownSafetyState = state;
+        repaint();
     }
 }

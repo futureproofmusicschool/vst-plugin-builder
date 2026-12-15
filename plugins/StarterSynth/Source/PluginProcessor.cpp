@@ -2,10 +2,12 @@
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "../../../shared/OutputSafety.h"
 
 StarterSynthProcessor::StarterSynthProcessor()
-    : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : SafeAudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true),
+                          Kind::instrument),
+      // "StarterSynth" names the saved-settings data. Keep it as it is, even
+      // in a renamed copy: changing it makes saved projects lose their settings.
       parameters (*this, nullptr, "StarterSynth", createParameterLayout())
 {
     waveParam      = parameters.getRawParameterValue ("wave");
@@ -80,7 +82,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout StarterSynthProcessor::creat
 
 void StarterSynthProcessor::updateEngineSettings()
 {
-    engine.setWave ((SynthEngine::Wave) juce::roundToInt (waveParam->load()));
+    if (const float w = waveParam->load(); std::isfinite (w))
+        engine.setWave ((SynthEngine::Wave) juce::jlimit (0, 3, juce::roundToInt (w)));
     engine.setCutoffHz (cutoffParam->load());
     engine.setResonance (resonanceParam->load());
     engine.setAttackSeconds (attackParam->load());
@@ -88,7 +91,7 @@ void StarterSynthProcessor::updateEngineSettings()
     engine.setVolumeDb (volumeParam->load());
 }
 
-void StarterSynthProcessor::prepareToPlay (double sampleRate, int)
+void StarterSynthProcessor::prepareAudio (double sampleRate, int)
 {
     updateEngineSettings();
     engine.prepare (sampleRate);
@@ -106,15 +109,29 @@ void StarterSynthProcessor::handleMidi (const juce::MidiMessage& message)
         engine.noteOn (message.getNoteNumber(), message.getFloatVelocity());
     else if (message.isNoteOff())
         engine.noteOff (message.getNoteNumber());
-    else if (message.isAllNotesOff() || message.isAllSoundOff())
-        engine.allNotesOff();
+    else if (message.isAllSoundOff())
+        engine.allSoundOff();          // stop everything within 5 ms
+    else if (message.isAllNotesOff())
+        engine.allNotesOff();          // release every note normally
+    else if (message.isSustainPedalOn())
+        engine.setSustainPedal (true);
+    else if (message.isSustainPedalOff())
+        engine.setSustainPedal (false);
+    else if (message.isPitchWheel())
+        engine.setPitchBend ((message.getPitchWheelValue() - 8192) / 8192.0f);
 }
 
-void StarterSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+void StarterSynthProcessor::resetAudio()
+{
+    // Called after a safety fault and when the host resets the plugin.
+    engine.reset();
+}
+
+void StarterSynthProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     // The real-time part. Rules here: no memory allocation, no locks, no
-    // files. Breaking them causes clicks and dropouts.
-    juce::ScopedNoDenormals noDenormals;
+    // files. Breaking them causes clicks and dropouts. The safety stage runs
+    // automatically after this function.
 
     updateEngineSettings();
 
@@ -132,14 +149,6 @@ void StarterSynthProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
         handleMidi (event.getMessage());
     }
     engine.render (channels, numChannels, position, buffer.getNumSamples() - position);
-
-    // Safety stage, always last: no NaN or infinite values, never above -1 dBFS.
-    bool hadBadSamples = false;
-    for (int c = 0; c < numChannels; ++c)
-        hadBadSamples |= OutputSafety::process (buffer.getWritePointer (c), buffer.getNumSamples());
-
-    if (hadBadSamples)
-        engine.reset();
 }
 
 juce::AudioProcessorEditor* StarterSynthProcessor::createEditor()

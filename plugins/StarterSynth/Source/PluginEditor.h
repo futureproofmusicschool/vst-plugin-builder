@@ -9,7 +9,8 @@
 #include "PluginProcessor.h"
 #include "StarterLook.h"
 
-class StarterSynthEditor : public juce::AudioProcessorEditor
+class StarterSynthEditor : public juce::AudioProcessorEditor,
+                       private juce::Timer
 {
 public:
     explicit StarterSynthEditor (StarterSynthProcessor&);
@@ -19,6 +20,11 @@ public:
     void resized() override;
 
 private:
+    // Checks a few times a second whether the safety stage has muted the
+    // output, and shows a message in the title bar if so.
+    void timerCallback() override;
+    OutputSafety::State shownSafetyState = OutputSafety::State::ok;
+
     // One knob with its name above it and its value below it.
     struct Knob
     {

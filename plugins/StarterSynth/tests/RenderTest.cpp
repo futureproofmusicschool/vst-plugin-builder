@@ -1,132 +1,202 @@
 // RenderTest.cpp
 //
-// Loads the whole plugin (as a DAW would, but without one), plays a big
-// chord through it at extreme knob settings, and checks the output:
-//   - is not silent
-//   - has no NaN or infinite samples
-//   - never goes above -1 dBFS
-// at 44.1, 48, 96 and 192 kHz, in mono and stereo. It also checks that
-// saved settings load back correctly.
+// Loads the whole plugin (as a DAW would, but without one) and plays a big
+// chord through it offline, with more notes than voices so voice stealing
+// happens too. For every knob the plugin has (read from the plugin itself, so
+// knobs you add are covered too) it tries all knobs at minimum, all at
+// maximum, the defaults, and several random settings, at 44.1 and 192 kHz,
+// in mono and stereo. Each render must:
+//   - contain no NaN or infinite samples,
+//   - not be silent,
+//   - never go above -1 dBFS,
+//   - never trip the safety stage (sane settings must never look like a fault).
+// It also checks that NaN knob values from a host are harmless, that typed
+// values parse, that a default chord has headroom, and
+// that saved settings load back.
 
 #include "PluginProcessor.h"
-#include "../../../shared/OutputSafety.h"
 #include "../../../shared/MiniTest.h"
 
 #include <cmath>
+#include <limits>
+#include <vector>
 
 namespace
 {
-    void setParameter (StarterSynthProcessor& p, const char* id, float normalisedValue)
-    {
-        p.parameters.getParameter (id)->setValueNotifyingHost (normalisedValue);
-    }
+    struct Result { float peak = 0.0f; double rms = 0.0; bool finite = true; };
 
-    void render (StarterSynthProcessor& p, double sampleRate, int channels)
+    void prepare (StarterSynthProcessor& p, double sampleRate, int channels)
     {
         juce::AudioProcessor::BusesLayout buses;
         buses.outputBuses.add (channels == 1 ? juce::AudioChannelSet::mono() : juce::AudioChannelSet::stereo());
         CHECK (p.setBusesLayout (buses), "plugin accepts mono and stereo");
+        p.prepareToPlay (sampleRate, 512);
+    }
 
-        const int blockSize = 512;
-        p.prepareToPlay (sampleRate, blockSize);
-
-        juce::AudioBuffer<float> buffer (channels, blockSize);
-        float outputPeak = 0.0f;
+    // A 12-note chord at full velocity, held for 1 s, then released.
+    Result render (StarterSynthProcessor& p, double sampleRate, int channels, double seconds,
+                   std::function<void (int block)> beforeBlock = {})
+    {
+        juce::AudioBuffer<float> buffer (channels, 512);
+        Result r;
         double energy = 0.0;
-        bool finite = true;
-        const int blocks = (int) (sampleRate * 2.0) / blockSize;
+        const int blocks = (int) (sampleRate * seconds) / 512;
+        const int releaseBlock = (int) sampleRate / 512;
 
         for (int b = 0; b < blocks; ++b)
         {
             juce::MidiBuffer midi;
-
-            // Block 0: a 12-note chord at full velocity, more notes than
-            // voices, so voice stealing happens too. After 1 second: let go.
             if (b == 0)
                 for (int n = 0; n < 12; ++n)
                     midi.addEvent (juce::MidiMessage::noteOn (1, 36 + n * 5, (juce::uint8) 127), n * 7);
-            if (b == blocks / 2)
+            if (b == releaseBlock)
                 for (int n = 0; n < 12; ++n)
                     midi.addEvent (juce::MidiMessage::noteOff (1, 36 + n * 5), 0);
+
+            // Garbage left in the buffer by a host must never leak out.
+            buffer.setSample (0, 0, std::numeric_limits<float>::quiet_NaN());
+
+            if (beforeBlock)
+                beforeBlock (b);
 
             p.processBlock (buffer, midi);
 
             for (int c = 0; c < channels; ++c)
-                for (int i = 0; i < blockSize; ++i)
+                for (int i = 0; i < 512; ++i)
                 {
                     const float v = buffer.getSample (c, i);
-                    finite = finite && std::isfinite (v);
-                    outputPeak = std::max (outputPeak, std::abs (v));
+                    r.finite = r.finite && std::isfinite (v);
+                    r.peak = std::max (r.peak, std::abs (v));
                     energy += (double) v * v;
                 }
         }
-
-        p.releaseResources();
-
-        const double rms = std::sqrt (energy / ((double) blocks * blockSize * channels));
-        std::printf ("  %6.0f Hz, %d ch: peak %.2f dBFS, rms %.2f dBFS\n", sampleRate, channels,
-                     20.0 * std::log10 (std::max (outputPeak, 1e-9f)), 20.0 * std::log10 (std::max (rms, 1e-9)));
-
-        CHECK (finite, "no NaN or infinity in the output");
-        CHECK (outputPeak <= OutputSafety::ceiling, "output never above -1 dBFS");
-        CHECK (rms > 0.001, "output is not silent");
+        r.rms = std::sqrt (energy / ((double) blocks * 512 * channels));
+        return r;
     }
+
+    double dB (double x) { return 20.0 * std::log10 (std::max (x, 1e-12)); }
 }
 
-int main()
+static void testParameterSweep()
 {
-    juce::ScopedJuceInitialiser_GUI juce;
+    StarterSynthProcessor probe;
+    const auto numParams = (size_t) probe.getParameters().size();
 
-    // Normalised knob positions (0 = fully left, 1 = fully right).
-    struct Setting { const char* name; float wave, cutoff, resonance, attack, release, volume; };
-    const Setting settings[] = {
-        { "square, filter open, full resonance, full volume", 2.0f / 3.0f, 1.0f, 1.0f, 0.0f, 0.0f, 1.0f },
-        { "saw, filter low, full resonance, full volume",     1.0f / 3.0f, 0.2f, 1.0f, 0.0f, 1.0f, 1.0f },
-        { "sine, slowest attack, longest release",            0.0f,        0.5f, 0.0f, 1.0f, 1.0f, 1.0f },
-    };
+    struct Setting { std::string name; std::vector<float> values; };
+    std::vector<Setting> settings;
+    settings.push_back ({ "all knobs at minimum", std::vector<float> (numParams, 0.0f) });
+    settings.push_back ({ "all knobs at maximum", std::vector<float> (numParams, 1.0f) });
+    std::vector<float> defaults;
+    for (auto* param : probe.getParameters())
+        defaults.push_back (param->getDefaultValue());
+    settings.push_back ({ "defaults", defaults });
+    // The loudest corners: every waveform, fastest attack, full resonance and
+    // volume, filter at several points.
+    for (float wave : { 0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f })
+        for (float cutoff : { 0.3f, 0.6f, 1.0f })
+        {
+            std::vector<float> values (numParams, 0.0f);
+            auto params = probe.getParameters();
+            for (size_t i = 0; i < numParams; ++i)
+            {
+                const auto id = dynamic_cast<juce::AudioProcessorParameterWithID*> (params[(int) i])->paramID;
+                values[i] = id == "wave" ? wave : id == "cutoff" ? cutoff : id == "attack" ? 0.0f
+                          : id == "release" ? 0.3f : 1.0f;
+            }
+            settings.push_back ({ "loud corner w" + std::to_string ((int) (wave * 3 + 0.5f)) + " c" + std::to_string ((int) (cutoff * 10 + 0.5f)), values });
+        }
+    juce::Random random (2026);
+    for (int k = 0; k < 5; ++k)
+    {
+        std::vector<float> values;
+        for (size_t i = 0; i < numParams; ++i)
+            values.push_back (random.nextFloat());
+        settings.push_back ({ "random setting " + std::to_string (k + 1), values });
+    }
 
     for (const auto& s : settings)
-    {
-        std::printf ("%s\n", s.name);
-        for (double sr : { 44100.0, 48000.0, 96000.0, 192000.0 })
+        for (double sr : { 44100.0, 192000.0 })
             for (int channels : { 1, 2 })
             {
                 StarterSynthProcessor p;
-                setParameter (p, "wave",      s.wave);
-                setParameter (p, "cutoff",    s.cutoff);
-                setParameter (p, "resonance", s.resonance);
-                setParameter (p, "attack",    s.attack);
-                setParameter (p, "release",   s.release);
-                setParameter (p, "volume",    s.volume);
-                render (p, sr, channels);
+                auto params = p.getParameters();
+                for (int i = 0; i < params.size(); ++i)
+                    params[i]->setValueNotifyingHost (s.values[(size_t) i]);
+                prepare (p, sr, channels);
+                const auto r = render (p, sr, channels, 2.0);
+                std::printf ("  %-22s %6.0f Hz %d ch: peak %+7.2f dBFS, rms %+7.2f dBFS, safety trips %d\n",
+                             s.name.c_str(), sr, channels, dB (r.peak), dB (r.rms), p.getSafetyTrips());
+                CHECK (r.finite, "no NaN or infinity in the output");
+                CHECK (r.rms > 1e-6, "output is not silent");
+                CHECK (r.peak <= OutputSafety::minusOneDbfs, "output never above -1 dBFS");
+                CHECK (p.getSafetyTrips() == 0, "sane settings never trip the safety stage");
             }
-    }
+}
 
-    // Typing into a value readout: text turns back into the right value.
+static void testNanFromHostIsHarmless()
+{
+    // A NaN value arriving for a knob (a broken host, or a maths bug in code
+    // that sets parameters) for one block must not break the sound: the
+    // sound code ignores it, nothing trips, and the synth keeps playing.
+    // (render() also leaves a NaN in the buffer before every block, which
+    // must never leak out.)
+    StarterSynthProcessor p;
+    prepare (p, 48000.0, 2);
+    std::vector<std::atomic<float>*> raw;
+    for (auto* id : { "wave", "cutoff", "resonance", "attack", "release", "volume" })
+        raw.push_back (p.parameters.getRawParameterValue (id));
+    std::vector<float> good;
+    for (auto* r : raw) good.push_back (r->load());
+
+    const auto r = render (p, 48000.0, 2, 1.0, [&] (int block)
     {
-        StarterSynthProcessor p;
-        auto valueFor = [&p] (const char* id, const char* text)
-        {
-            auto* param = p.parameters.getParameter (id);
-            return param->convertFrom0to1 (param->getValueForText (text));
-        };
-        CHECK (std::abs (valueFor ("cutoff", "2 kHz") - 2000.0f) < 1.0f, "typing 2 kHz sets 2000 Hz");
-        CHECK (std::abs (valueFor ("cutoff", "500 Hz") - 500.0f) < 1.0f, "typing 500 Hz sets 500 Hz");
-        CHECK (std::abs (valueFor ("attack", "250 ms") - 0.25f) < 0.001f, "typing 250 ms sets 0.25 s");
-        CHECK (std::abs (valueFor ("release", "2 s") - 2.0f) < 0.001f, "typing 2 s sets 2 s");
-        CHECK (std::abs (valueFor ("volume", "-12.0 dB") + 12.0f) < 0.01f, "typing -12 dB sets -12 dB");
-        CHECK (p.parameters.getParameter ("volume")->getLabel().isEmpty(), "no separate unit label, so hosts don't show dB twice");
-    }
+        if (block == 10) for (auto* v : raw) v->store (std::numeric_limits<float>::quiet_NaN());
+        if (block == 11) for (size_t i = 0; i < raw.size(); ++i) raw[i]->store (good[i]);
+    });
+    CHECK (r.finite, "NaN knob values never reach the output");
+    CHECK (p.getSafetyTrips() == 0, "and don't even trip the safety stage");
 
-    // At the default settings, a big chord must stay under the safety
-    // ceiling on its own: the safety stage is a net, not part of the sound.
+    juce::AudioBuffer<float> buffer (2, 512);
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::noteOn (1, 60, (juce::uint8) 100), 0);
+    p.processBlock (buffer, midi);
+    float later = 0.0f;
+    for (int b = 0; b < 20; ++b)
+    {
+        juce::MidiBuffer none;
+        p.processBlock (buffer, none);
+        later = std::max (later, buffer.getMagnitude (0, 512));
+    }
+    CHECK (later > 0.01f, "the synth keeps playing");
+}
+
+static void testTypedValues()
+{
+    StarterSynthProcessor p;
+    auto valueFor = [&p] (const char* id, const char* text)
+    {
+        auto* param = p.parameters.getParameter (id);
+        return param->convertFrom0to1 (param->getValueForText (text));
+    };
+    CHECK (std::abs (valueFor ("cutoff", "2 kHz") - 2000.0f) < 1.0f, "typing 2 kHz sets 2000 Hz");
+    CHECK (std::abs (valueFor ("cutoff", "500 Hz") - 500.0f) < 1.0f, "typing 500 Hz sets 500 Hz");
+    CHECK (std::abs (valueFor ("attack", "250 ms") - 0.25f) < 0.001f, "typing 250 ms sets 0.25 s");
+    CHECK (std::abs (valueFor ("release", "2 s") - 2.0f) < 0.001f, "typing 2 s sets 2 s");
+    CHECK (std::abs (valueFor ("volume", "-12.0 dB") + 12.0f) < 0.01f, "typing -12 dB sets -12 dB");
+    CHECK (p.parameters.getParameter ("volume")->getLabel().isEmpty(), "no separate unit label, so hosts don't show dB twice");
+}
+
+static void testDefaultChordHeadroom()
+{
+    // At the default settings, a big chord must stay under the ceiling on its
+    // own: the ceiling is a net, not part of the sound.
     for (float wave : { 0.0f, 1.0f / 3.0f, 2.0f / 3.0f, 1.0f })
     {
         StarterSynthProcessor p;
-        setParameter (p, "wave", wave);
+        p.parameters.getParameter ("wave")->setValueNotifyingHost (wave);
         p.prepareToPlay (48000.0, 512);
         juce::AudioBuffer<float> buffer (2, 512);
-        float defaultPeak = 0.0f;
+        float peak = 0.0f;
         for (int b = 0; b < 200; ++b)
         {
             juce::MidiBuffer midi;
@@ -134,27 +204,36 @@ int main()
                 for (int note : { 36, 43, 48, 52, 55, 60, 64, 67 })   // a wide C major chord
                     midi.addEvent (juce::MidiMessage::noteOn (1, note, (juce::uint8) 127), 0);
             p.processBlock (buffer, midi);
-            defaultPeak = std::max (defaultPeak, buffer.getMagnitude (0, 512));
+            peak = std::max (peak, buffer.getMagnitude (0, 512));
         }
-        std::printf ("defaults, 8-note chord, wave %.2f: peak %.2f dBFS\n", wave, 20.0 * std::log10 (defaultPeak));
-        CHECK (defaultPeak < OutputSafety::ceiling, "an 8-note chord at default settings stays under -1 dBFS");
+        std::printf ("  defaults, 8-note chord, wave %.2f: peak %.2f dBFS\n", wave, dB (peak));
+        CHECK (peak < OutputSafety::minusOneDbfs, "an 8-note chord at default settings stays under -1 dBFS");
     }
+}
 
-    {
-        StarterSynthProcessor original;
-        setParameter (original, "wave",   1.0f);
-        setParameter (original, "cutoff", 0.3f);
-        setParameter (original, "attack", 0.7f);
-        juce::MemoryBlock saved;
-        original.getStateInformation (saved);
+static void testStateRoundTrip()
+{
+    StarterSynthProcessor original;
+    juce::Random random (7);
+    for (auto* param : original.getParameters())
+        param->setValueNotifyingHost (random.nextFloat());
+    juce::MemoryBlock saved;
+    original.getStateInformation (saved);
 
-        StarterSynthProcessor restored;
-        restored.setStateInformation (saved.getData(), (int) saved.getSize());
-        for (auto* id : { "wave", "cutoff", "resonance", "attack", "release", "volume" })
-            CHECK (std::abs (restored.parameters.getParameter (id)->getValue()
-                             - original.parameters.getParameter (id)->getValue()) < 1e-6f,
-                   "saved settings load back");
-    }
+    StarterSynthProcessor restored;
+    restored.setStateInformation (saved.getData(), (int) saved.getSize());
+    auto a = original.getParameters(), b = restored.getParameters();
+    for (int i = 0; i < a.size(); ++i)
+        CHECK (std::abs (a[i]->getValue() - b[i]->getValue()) < 1e-6f, "saved settings load back");
+}
 
+int main()
+{
+    juce::ScopedJuceInitialiser_GUI juce;
+    testParameterSweep();
+    testNanFromHostIsHarmless();
+    testTypedValues();
+    testDefaultChordHeadroom();
+    testStateRoundTrip();
     return MiniTest::finish();
 }

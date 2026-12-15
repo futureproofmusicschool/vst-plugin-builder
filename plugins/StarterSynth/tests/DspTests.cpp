@@ -162,8 +162,88 @@ static void testCutoffMakesItDarker()
     CHECK (loudness (100.0f) < loudness (20000.0f) * 0.1, "closing the filter removes most of the sound");
 }
 
+static void testAllSoundOffIsFast()
+{
+    for (double sr : sampleRates)
+    {
+        SynthEngine e;
+        e.setReleaseSeconds (10.0f);
+        e.prepare (sr);
+        for (int n = 0; n < 8; ++n)
+            e.noteOn (40 + n, 1.0f);
+        render (e, (int) (sr * 0.1));
+        e.allSoundOff();
+        auto out = render (e, (int) (sr * 0.006));   // 6 ms
+        CHECK (e.activeVoiceCount() == 0, "all sound off stops every voice within 6 ms");
+        CHECK (std::abs (out.back()) < 1e-6f, "and the output is silent");
+        CHECK (largestStep (out) < 0.05f, "without a click");
+    }
+}
+
+static void testSustainPedal()
+{
+    SynthEngine e;
+    e.setReleaseSeconds (0.01f);
+    e.prepare (48000.0);
+    e.setSustainPedal (true);
+    e.noteOn (60, 1.0f);
+    render (e, 4800);
+    e.noteOff (60);
+    render (e, 4800);
+    CHECK (e.isNoteSounding (60), "a note keeps sounding while the sustain pedal is down");
+    e.setSustainPedal (false);
+    render (e, 4800);
+    CHECK (e.activeVoiceCount() == 0, "releasing the pedal releases the note");
+}
+
+static void testPitchBend()
+{
+    // Count zero crossings of a sine with and without a full bend up.
+    auto crossingsPerSecond = [] (float bend)
+    {
+        SynthEngine e;
+        e.setWave (SynthEngine::Wave::sine);
+        e.setCutoffHz (20000.0f);
+        e.setResonance (0.0f);
+        e.setPitchBend (bend);
+        e.prepare (48000.0);
+        e.noteOn (69, 1.0f);   // A 440 Hz
+        auto out = render (e, 96000);
+        int crossings = 0;
+        for (size_t i = 48001; i < out.size(); ++i)
+            if ((out[i - 1] < 0.0f) != (out[i] < 0.0f)) ++crossings;
+        return crossings / 2.0;   // cycles in the last second
+    };
+    const double plain = crossingsPerSecond (0.0f), bent = crossingsPerSecond (1.0f);
+    CHECK (std::abs (plain - 440.0) < 2.0, "no bend plays 440 Hz");
+    CHECK (std::abs (bent - 440.0 * std::pow (2.0, 2.0 / 12.0)) < 2.0, "full bend up is 2 semitones higher");
+}
+
+static void testManyNotesAtOnce()
+{
+    // 16 notes at once with only 8 voices: the newest 8 are the ones heard.
+    SynthEngine e;
+    e.prepare (48000.0);
+    for (int n = 0; n < 16; ++n)
+        e.noteOn (40 + n, 1.0f);
+    render (e, 4800);
+    CHECK (e.activeVoiceCount() == 8, "still eight voices");
+    bool newestPlay = true, oldestDropped = true;
+    for (int n = 0; n < 16; ++n)
+    {
+        if (n >= 8 && ! e.isNoteSounding (40 + n)) newestPlay = false;
+        if (n < 8 && (e.isNoteSounding (40 + n) || e.isNoteWaiting (40 + n))) oldestDropped = false;
+    }
+    CHECK (newestPlay, "the newest eight notes sound");
+    CHECK (oldestDropped, "the oldest notes gave way");
+}
+
 int main()
 {
+    testAllSoundOffIsFast();
+    testSustainPedal();
+    testPitchBend();
+    testManyNotesAtOnce();
     testSilentWithNoNotes();
     testEightVoices();
     testNoClickOnStartAndStop();

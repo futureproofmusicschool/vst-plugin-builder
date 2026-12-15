@@ -2,12 +2,14 @@
 
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
-#include "../../../shared/OutputSafety.h"
 
 StarterEffectProcessor::StarterEffectProcessor()
-    : AudioProcessor (BusesProperties()
-                          .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
-                          .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
+    : SafeAudioProcessor (BusesProperties()
+                              .withInput  ("Input",  juce::AudioChannelSet::stereo(), true)
+                              .withOutput ("Output", juce::AudioChannelSet::stereo(), true),
+                          Kind::effect),
+      // "StarterEffect" names the saved-settings data. Keep it as it is, even
+      // in a renamed copy: changing it makes saved projects lose their settings.
       parameters (*this, nullptr, "StarterEffect", createParameterLayout())
 {
     driveParam = parameters.getRawParameterValue ("drive");
@@ -40,7 +42,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout StarterEffectProcessor::crea
     };
 }
 
-void StarterEffectProcessor::prepareToPlay (double sampleRate, int)
+void StarterEffectProcessor::prepareAudio (double sampleRate, int)
 {
     // Runs before audio starts. Set the current knob positions first so the
     // sound starts where the knobs are, with no glide.
@@ -59,11 +61,17 @@ bool StarterEffectProcessor::isBusesLayoutSupported (const BusesLayout& layouts)
     return layouts.getMainInputChannelSet() == out;
 }
 
-void StarterEffectProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void StarterEffectProcessor::resetAudio()
+{
+    // Called after a safety fault and when the host resets the plugin.
+    saturator.reset();
+}
+
+void StarterEffectProcessor::processAudio (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     // The real-time part. Rules here: no memory allocation, no locks, no
-    // files. Breaking them causes clicks and dropouts.
-    juce::ScopedNoDenormals noDenormals;
+    // files. Breaking them causes clicks and dropouts. The safety stage runs
+    // automatically after this function.
 
     // Silence any output channels that have no matching input.
     for (int c = getTotalNumInputChannels(); c < getTotalNumOutputChannels(); ++c)
@@ -73,14 +81,6 @@ void StarterEffectProcessor::processBlock (juce::AudioBuffer<float>& buffer, juc
     saturator.setTone (toneParam->load());
     saturator.setMix (mixParam->load());
     saturator.process (buffer.getArrayOfWritePointers(), buffer.getNumChannels(), buffer.getNumSamples());
-
-    // Safety stage, always last: no NaN or infinite values, never above -1 dBFS.
-    bool hadBadSamples = false;
-    for (int c = 0; c < buffer.getNumChannels(); ++c)
-        hadBadSamples |= OutputSafety::process (buffer.getWritePointer (c), buffer.getNumSamples());
-
-    if (hadBadSamples)
-        saturator.reset();
 }
 
 juce::AudioProcessorEditor* StarterEffectProcessor::createEditor()

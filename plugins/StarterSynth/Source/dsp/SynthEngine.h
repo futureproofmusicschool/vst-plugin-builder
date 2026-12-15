@@ -9,7 +9,10 @@
 //   - Notes fade in over at least 1 ms (Attack) and fade out (Release).
 //   - When all 8 voices are busy and a new note arrives, the oldest voice
 //     fades out over 5 ms before it starts the new note, instead of being cut.
-//   - Knob changes glide over about 20 ms.
+//   - "All sound off" fades every voice out over 5 ms.
+//   - Knob changes and pitch bend glide over about 20 ms.
+//
+// Also handled: the sustain pedal, and pitch bend of up to 2 semitones.
 //
 // Plain C++ with no JUCE dependency, so the unit tests can run it directly.
 
@@ -43,14 +46,20 @@ public:
         cutoffLog2.current = cutoffLog2.target;
         resonance.current  = resonance.target;
         volume.current     = volume.target;
+        bendSemitones.current = bendSemitones.target;
+        sustainPedal = false;
     }
 
+    // Each setter ignores a value that isn't a real number (NaN or infinity),
+    // so a bad value from a host can't break the sound.
     void setWave (Wave w)               { wave = w; }
-    void setCutoffHz (float hz)         { cutoffLog2.target = std::log2 (std::clamp (hz, 20.0f, 20000.0f)); }
-    void setResonance (float zeroToOne) { resonance.target = std::clamp (zeroToOne, 0.0f, 1.0f); }
-    void setAttackSeconds (float s)     { attackSeconds = std::clamp (s, 0.001f, 10.0f); }
-    void setReleaseSeconds (float s)    { releaseSeconds = std::clamp (s, 0.005f, 20.0f); }
-    void setVolumeDb (float db)         { volume.target = std::pow (10.0f, std::clamp (db, -60.0f, 0.0f) / 20.0f); }
+    void setCutoffHz (float hz)         { if (std::isfinite (hz)) cutoffLog2.target = std::log2 (std::clamp (hz, 20.0f, 20000.0f)); }
+    void setResonance (float zeroToOne) { if (std::isfinite (zeroToOne)) resonance.target = std::clamp (zeroToOne, 0.0f, 1.0f); }
+    void setAttackSeconds (float s)     { if (std::isfinite (s)) attackSeconds = std::clamp (s, 0.001f, 10.0f); }
+    void setReleaseSeconds (float s)    { if (std::isfinite (s)) releaseSeconds = std::clamp (s, 0.005f, 20.0f); }
+    void setVolumeDb (float db)         { if (std::isfinite (db)) volume.target = std::pow (10.0f, std::clamp (db, -60.0f, 0.0f) / 20.0f); }
+    // Pitch bend from -1 (down 2 semitones) to +1 (up 2 semitones).
+    void setPitchBend (float minusOneToOne) { if (std::isfinite (minusOneToOne)) bendSemitones.target = 2.0f * std::clamp (minusOneToOne, -1.0f, 1.0f); }
 
     void noteOn (int note, float velocity)
     {
@@ -65,11 +74,19 @@ public:
             }
 
         // Otherwise steal: prefer the quietest voice that is already fading
-        // out, then the oldest held note.
+        // out, then the oldest held note. Only if every voice is already
+        // being stolen (many notes at once) does a waiting note give way: the
+        // oldest waiting note, which has not made a sound yet, is replaced by
+        // this newer one. The newest notes always win.
         Voice* victim = nullptr;
         for (auto& v : voices)
             if (v.stage == Stage::release && (victim == nullptr || v.level < victim->level))
                 victim = &v;
+
+        if (victim == nullptr)
+            for (auto& v : voices)
+                if (v.stage != Stage::stealing && (victim == nullptr || v.age < victim->age))
+                    victim = &v;
 
         if (victim == nullptr)
             for (auto& v : voices)
@@ -88,7 +105,14 @@ public:
         {
             if (v.stage == Stage::attack || v.stage == Stage::sustain)
                 if (v.note == note)
-                    v.stage = Stage::release;
+                {
+                    // With the sustain pedal down, the note keeps sounding
+                    // until the pedal comes up.
+                    if (sustainPedal)
+                        v.heldByPedal = true;
+                    else
+                        v.stage = Stage::release;
+                }
 
             // A note released before its stolen voice was ready: just let
             // the old sound finish fading out.
@@ -99,6 +123,7 @@ public:
 
     void allNotesOff()
     {
+        sustainPedal = false;
         for (auto& v : voices)
         {
             if (v.stage == Stage::attack || v.stage == Stage::sustain)
@@ -106,6 +131,47 @@ public:
             if (v.stage == Stage::stealing)
                 v.pendingNote = -1;
         }
+    }
+
+    // Stops every sound within 5 ms (MIDI "all sound off", the panic button).
+    void allSoundOff()
+    {
+        sustainPedal = false;
+        for (auto& v : voices)
+            if (v.stage != Stage::idle)
+            {
+                v.stage = Stage::stealing;
+                v.pendingNote = -1;
+            }
+    }
+
+    void setSustainPedal (bool down)
+    {
+        sustainPedal = down;
+        if (! down)
+            for (auto& v : voices)
+                if (v.heldByPedal)
+                {
+                    v.heldByPedal = false;
+                    if (v.stage == Stage::attack || v.stage == Stage::sustain)
+                        v.stage = Stage::release;
+                }
+    }
+
+    bool isNoteSounding (int note) const
+    {
+        return std::any_of (voices.begin(), voices.end(), [note] (const Voice& v)
+        {
+            return (v.stage == Stage::attack || v.stage == Stage::sustain || v.stage == Stage::release) && v.note == note;
+        });
+    }
+
+    bool isNoteWaiting (int note) const
+    {
+        return std::any_of (voices.begin(), voices.end(), [note] (const Voice& v)
+        {
+            return v.stage == Stage::stealing && v.pendingNote == note;
+        });
     }
 
     int activeVoiceCount() const
@@ -125,6 +191,8 @@ public:
             cutoffLog2.step (smoothingCoeff);
             resonance.step (smoothingCoeff);
             volume.step (smoothingCoeff);
+            bendSemitones.step (smoothingCoeff);
+            const double bendRatio = std::exp2 (bendSemitones.current / 12.0);
 
             // Filter settings, shared by all voices (a "TPT state variable"
             // low-pass, which stays stable at any setting).
@@ -168,7 +236,7 @@ public:
                 }
 
                 // Oscillator
-                const float dt = (float) std::min (0.49, v.frequency / sampleRate);
+                const float dt = (float) std::min (0.49, v.frequency * bendRatio / sampleRate);
                 const float osc = oscillator (v.phase, dt);
                 v.phase += dt;
                 if (v.phase >= 1.0f)
@@ -207,6 +275,7 @@ private:
         double frequency = 440.0;
         float ic1 = 0.0f, ic2 = 0.0f;   // filter memory
         std::uint64_t age = 0;
+        bool heldByPedal = false;
 
         void start (int newNote, float newVelocity, std::uint64_t newAge)
         {
@@ -219,6 +288,7 @@ private:
             frequency = 440.0 * std::pow (2.0, (newNote - 69) / 12.0);
             ic1 = ic2 = 0.0f;
             age = newAge;
+            heldByPedal = false;
         }
 
         void stop() { *this = Voice {}; }
@@ -262,6 +332,8 @@ private:
     float attackSeconds = 0.01f, releaseSeconds = 0.3f;
     Wave wave = Wave::saw;
     Smoothed cutoffLog2 { 12.0f, 12.0f }, resonance { 0.2f, 0.2f }, volume { 0.5f, 0.5f };
+    Smoothed bendSemitones { 0.0f, 0.0f };
+    bool sustainPedal = false;
     std::array<Voice, numVoices> voices {};
     std::uint64_t noteCounter = 0;
 };

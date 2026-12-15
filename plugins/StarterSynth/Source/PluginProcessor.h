@@ -2,13 +2,17 @@
 //
 // The audio side of StarterSynth: its knobs (parameters), saving and loading
 // settings, MIDI notes in, and the audio it makes.
+//
+// It derives from SafeAudioProcessor, which runs the safety stage after
+// processAudio() on every block. Put sound code in processAudio(), not in
+// processBlock().
 
 #pragma once
 
-#include <juce_audio_processors/juce_audio_processors.h>
+#include "../../../shared/SafeAudioProcessor.h"
 #include "dsp/SynthEngine.h"
 
-class StarterSynthProcessor : public juce::AudioProcessor
+class StarterSynthProcessor : public SafeAudioProcessor
 {
 public:
     StarterSynthProcessor();
@@ -17,10 +21,8 @@ public:
     // rename it once people use the plugin), a name, a range and a default.
     static juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout();
 
-    void prepareToPlay (double sampleRate, int maximumBlockSize) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
-    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override                        { return true; }
@@ -41,6 +43,11 @@ public:
 
     // Holds the current value of every knob, plus undo and automation.
     juce::AudioProcessorValueTreeState parameters;
+
+protected:
+    void prepareAudio (double sampleRate, int maximumBlockSize) override;
+    void processAudio (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void resetAudio() override;
 
 private:
     void updateEngineSettings();
