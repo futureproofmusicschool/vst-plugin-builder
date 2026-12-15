@@ -76,7 +76,7 @@ Add any additional JUCE modules to `target_link_libraries`. Write the result to 
 
 If the user has not provided a company name yet, ask now: `COMPANY_NAME`, manufacturer code (`PLUGIN_MANUFACTURER_CODE`) and bundle ID prefix. There are no defaults. Both 4-character codes are one capital letter followed by three lowercase letters, chosen randomly so they don't clash with anyone else's plugins (see `rules/plugin-conventions.md`).
 
-The template includes `juce-setup.cmake` from the repo root, which finds or downloads JUCE and sets `PLUGIN_AUTO_INSTALL` (on for Mac, off for Windows).
+The template includes `juce-setup.cmake` from the repo root, which finds or downloads JUCE, installs builds into the per-user plugin folders (`PLUGIN_AUTO_INSTALL`), and checks the plugin's identity (codes, names) when configuring.
 
 ### Step 5: Save the architecture doc
 
@@ -144,7 +144,7 @@ Run (Mac and Windows; on Windows use `cmake.exe` from Visual Studio Build Tools 
 ```bash
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ```
 
 If the build fails, fix the issues before finishing. The plan is only complete when Stage 1 (empty plugin that loads) compiles successfully.

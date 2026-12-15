@@ -52,12 +52,12 @@ Update `status.json` after each stage's validation passes (or fails) — see the
    ```bash
    cd plugins/[PluginName]
    cmake -B build -DCMAKE_BUILD_TYPE=Release
-   cmake --build build --config Release --parallel
+   cmake --build build --config Release --parallel 4
    ```
 3. Check the plugin binary was created in `build/[PluginName]_artefacts/Release/`.
 4. Install it so the user can load it:
    - **Mac:** the build copies it to `~/Library/Audio/Plug-Ins/VST3/` and `~/Library/Audio/Plug-Ins/Components/` (when `PLUGIN_AUTO_INSTALL` is on, the default). Check it is there.
-   - **Windows:** the build does not copy it, because `C:\Program Files\Common Files\VST3` needs administrator rights. Ask the user to drag `build\[PluginName]_artefacts\Release\VST3\[DisplayName].vst3` into that folder (Windows asks for permission).
+   - **Windows:** the build copies it to `%LOCALAPPDATA%\Programs\Common\VST3` (the per-user VST3 folder, no administrator needed). Ask the user to quit the DAW before each build, because the copy fails while the plugin is open.
 
 **Validation:**
 - Build succeeds with zero errors.
@@ -94,7 +94,7 @@ Read `plugins/[PluginName]/.ideas/architecture.md` for the signal flow and DSP d
 4. **Build and validate:**
    ```bash
    cd plugins/[PluginName]
-   cmake --build build --config Release --parallel
+   cmake --build build --config Release --parallel 4
    ```
 
 **Validation:**
@@ -128,7 +128,7 @@ Read the latest `plugins/[PluginName]/.ideas/ui-mockup-v*.md` (highest version).
 3. **Build and validate:**
    ```bash
    cd plugins/[PluginName]
-   cmake --build build --config Release --parallel
+   cmake --build build --config Release --parallel 4
    ```
 
 **Validation:**
@@ -155,6 +155,6 @@ Next: Run /deploy to install and test in your DAW.
 ## Notes
 
 - Look up class APIs in the JUCE header files in `JUCE/modules/` (or `build/juce-<version>/modules/` in a copy that had no JUCE folder) while coding. Do not guess class names or method signatures: fabricated APIs cause build failures or wrong behaviour.
-- Reference `plugins/StarterEffect/Source/`, `plugins/StarterSynth/Source/` and `plugins/underwater/Source/` for working examples. The starters show the output safety stage (`shared/OutputSafety.h`) as the last step of `processBlock`; new plugins should keep it.
+- Reference `plugins/StarterEffect/Source/`, `plugins/StarterSynth/Source/` and `plugins/underwater/Source/` for working examples. The starters derive from `shared/SafeAudioProcessor.h`: sound code goes in `processAudio()`, and the base class's `final` `processBlock()` always runs the safety stage (`shared/OutputSafety.h`) afterwards. New plugins should do the same rather than override `processBlock` themselves.
 - If a build fails 3 times on the same error, stop and reassess the architecture rather than patching forever. Ask the user.
 - Never skip validation between stages.

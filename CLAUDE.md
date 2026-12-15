@@ -37,7 +37,8 @@ The prompts tell the agent to teach as it builds. Each plugin can have a
 | Bundle ID pattern | `com.[yourcompany].[pluginname]` |
 | Formats | AU (Mac only), VST3, Standalone. JUCE 8 has no CLAP support. |
 | Build system | CMake (not Projucer) |
-| Output safety | `shared/OutputSafety.h`, last step of `processBlock` in the starters |
+| Output safety | Starter-based plugins derive from `shared/SafeAudioProcessor.h`: sound code goes in `processAudio()`; the `final` `processBlock()` always runs `shared/OutputSafety.h` after it. Don't bypass it. |
+| Identity check | `juce-setup.cmake` stops the configure if a plugin keeps a starter's codes, clashes with another plugin, or uses unsupported characters |
 
 Each plugin lives in `plugins/[PluginName]/` with its own `CMakeLists.txt`,
 `Source/`, and optionally `tests/`, `.ideas/` and `NOTES.md`. The folder name,
@@ -48,7 +49,7 @@ the `project()` name and the CMake target name are the same.
 ```bash
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release --output-on-failure
 ```
 
@@ -56,10 +57,12 @@ Windows uses the same commands (CMake from Visual Studio Build Tools; see
 START-HERE.md for where to find it). Clean build: delete the plugin's `build`
 folder, then run the commands again.
 
-On a Mac, builds copy the plugin into `~/Library/Audio/Plug-Ins/` by default.
-Add `-DPLUGIN_AUTO_INSTALL=OFF` to the first command to turn that off. On
-Windows nothing is copied, because `C:\Program Files\Common Files\VST3` needs
-administrator rights; copy the `.vst3` by hand.
+Builds install the plugin for the current user, with no administrator
+rights: on a Mac into `~/Library/Audio/Plug-Ins/`, on Windows into
+`%LOCALAPPDATA%\Programs\Common\VST3` (Steinberg's per-user VST3 folder).
+Add `-DPLUGIN_AUTO_INSTALL=OFF` to the first command to turn that off. Quit
+the DAW before building: on Windows the install fails while a DAW has the
+plugin open.
 
 ## JUCE
 
@@ -67,11 +70,12 @@ administrator rights; copy the `.vst3` by hand.
 
 - If `JUCE/` contains JUCE (a clone with `git submodule update --init`), it
   uses that.
-- Otherwise it downloads the same pinned JUCE commit (8.0.12, about 23 MB)
-  once into `build/juce-8.0.12/` and every plugin shares it.
+- Otherwise it downloads the same pinned JUCE commit (8.0.18-security, about
+  23 MB) once into `build/juce-8.0.18/`, checks its SHA-256, and every plugin
+  shares it.
 
 **Don't guess JUCE APIs.** Check class and function signatures by reading the
-header files in `JUCE/modules/` (or `build/juce-8.0.12/modules/`). They match
+header files in `JUCE/modules/` (or `build/juce-8.0.18/modules/`). They match
 the exact version this repo builds with.
 
 The JUCE Docs MCP server in `.mcp-servers/juce-docs/` is optional and off by
@@ -95,8 +99,9 @@ vst-plugin-builder/
 ├── AGENTS.md              <- Same routing for other agents (Codex, Cursor, ...)
 ├── CLAUDE.md              <- This file
 ├── WORKFLOW.md            <- The five phases in detail
-├── juce-setup.cmake       <- Finds or downloads JUCE; auto-install switch
-├── shared/                <- OutputSafety.h, its tests, tiny test helper
+├── juce-setup.cmake       <- Finds or downloads JUCE; install location; identity check
+├── shared/                <- SafeAudioProcessor.h, OutputSafety.h, tests, tiny test helper
+├── scripts/               <- Signed Mac installer script, installer template filler
 ├── plugins/
 │   ├── StarterEffect/     <- Beginner starter: tape-style saturation
 │   ├── StarterSynth/      <- Beginner starter: 8-voice synth
@@ -105,7 +110,6 @@ vst-plugin-builder/
 ├── prompts/               <- The five phases, agent-agnostic
 ├── rules/                 <- JUCE conventions referenced by prompts
 ├── templates/             <- CMake, test and installer templates
-├── scripts/               <- Signed Mac installer script
 ├── resources/fonts/       <- Optional bundled fonts
 ├── JUCE/                  <- JUCE (git submodule; empty in a ZIP download)
 ├── .mcp-servers/juce-docs <- Optional JUCE Docs MCP server
@@ -117,11 +121,13 @@ vst-plugin-builder/
 - **Plugin CI** (`.github/workflows/plugin-ci.yml`) builds every plugin on
   macOS and Windows, runs its tests and runs pluginval at strictness 5 on
   the VST3. It also checks that a copy with no `.git` and no JUCE builds
-  StarterEffect.
+  StarterEffect, on both systems. It only runs in this repository, not in
+  forks.
 - **Build Plugin Installers** (`.github/workflows/build-installer.yml`):
   Actions, "Build Plugin Installers", Run workflow with the plugin's folder
   name, or push a tag like `v1.0.0-ReverbATron`. It builds, tests and
-  validates, then makes an unsigned Mac `.pkg` and a Windows `.exe`.
+  validates, then uploads the plain plugin files (install without admin
+  rights) plus an unsigned Mac `.pkg` and Windows `.exe`.
 
 ## Reference files
 

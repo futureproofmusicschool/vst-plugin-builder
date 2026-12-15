@@ -1,12 +1,9 @@
 {
   "permissions": {
     "allow": [
-      "Bash(cmake -B build -DCMAKE_BUILD_TYPE=Release)",
-      "Bash(cmake --build build --config Release)",
-      "Bash(cmake --build build --config Release --parallel)",
-      "Bash(ctest --test-dir build -C Release --output-on-failure)",
-      "Read(//Library/Fonts/**)",
-      "Read(//System/Library/Fonts/**)"
+      "Bash(cmake -B build:*)",
+      "Bash(cmake --build build:*)",
+      "Bash(ctest --test-dir build:*)"
     ]
   }
 }

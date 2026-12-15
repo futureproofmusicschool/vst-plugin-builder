@@ -27,7 +27,7 @@ Verify the toolchain by building and testing a starter plugin (add `-DPLUGIN_AUT
 ```bash
 cd plugins/StarterEffect
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release --output-on-failure
 ```
 

@@ -45,6 +45,18 @@ Company info is set per plugin — there are no defaults. The `/dream` skill wil
 
 See `brand.md` for visual styling notes.
 
+### Identity rules
+
+`juce-setup.cmake` checks these when configuring and stops with a "PLUGIN IDENTITY PROBLEM" message if one is broken:
+
+- The folder name and the `project()` name match: letters and digits, starting with a letter.
+- `PRODUCT_NAME`: letters, digits, spaces, hyphens, underscores. No two plugins in `plugins/` share one.
+- `COMPANY_NAME`: letters, digits, spaces, dots, hyphens, underscores.
+- `BUNDLE_ID`: lowercase, like `com.yourname.pluginname`.
+- A plugin copied from a starter must not keep the starter's codes (`Ycmp`, `Stfx`, `Stsy`), and no two plugins share a manufacturer and plugin code pair.
+
+Never change these without warning the user once the plugin has been used in a project: the codes, the product name, and the saved-state name (the ValueTree type passed to `AudioProcessorValueTreeState`, `"StarterEffect"` or `"StarterSynth"` in a starter copy, which stays as it is even after renaming the plugin). Changing the codes or product name makes DAWs treat it as a different plugin; changing the state name makes saved projects lose its settings. Parameter IDs are fixed for the same reason.
+
 Codes follow JUCE's documented rule for AU and GarageBand compatibility: the first character upper case, the other three lower case. Two plugins with the same manufacturer and plugin code pair clash in a DAW's plugin list, so for students pick the letters randomly (`START-HERE.md` shows how) rather than from the name.
 
 ## Plugin Formats
@@ -64,7 +76,7 @@ Set these per plugin based on the user's company/project:
 COMPANY_NAME             "YourCompany"
 PLUGIN_MANUFACTURER_CODE Xxxx    # 4-char unique code
 FORMATS                  AU VST3 Standalone
-COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}   # set by juce-setup.cmake: Mac on, Windows off
+COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}   # set by juce-setup.cmake: per-user install, Mac and Windows
 ```
 
 ## Parameter Guidelines

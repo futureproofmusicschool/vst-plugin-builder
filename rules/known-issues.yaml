@@ -17,21 +17,29 @@
 
 issues:
   - id: juce-download-failed
-    symptom: CMake can't get JUCE. The JUCE folder is empty or missing and the automatic download failed
+    symptom: Configure stops with "JUCE DOWNLOAD FAILED" (the JUCE folder is empty or missing)
     detect:
-      - "Downloading JUCE"
-      - "juce-populate"
-      - "HASH mismatch"
+      - "JUCE DOWNLOAD FAILED"
       - "is not an existing directory"
     fix: |
       juce-setup.cmake uses ./JUCE when it contains CMakeLists.txt, and otherwise
       downloads the pinned JUCE (about 23 MB) into build/juce-<version>/ at the
-      repo root. If that failed: check the internet connection, delete the
-      build/juce-<version> folder at the repo root (it may be half-written), then
-      configure again. In a git clone you can instead run
+      repo root. If the download failed: first make sure the AI app was allowed
+      to use the internet for this step (ChatGPT/Codex asks), then check the
+      connection and configure again. In a git clone you can instead run
       `git submodule update --init --recursive`.
-      A "HASH mismatch" means the downloaded file is not the expected one:
-      do not work around it; report it to the repo maintainers.
+    frequency: 0
+    last_seen: null
+
+  - id: juce-fingerprint-mismatch
+    symptom: Configure stops with "JUCE FINGERPRINT MISMATCH"
+    detect:
+      - "JUCE FINGERPRINT MISMATCH"
+    fix: |
+      The downloaded JUCE archive did not match the SHA-256 pinned in
+      juce-setup.cmake, so it was deleted. Retry once. If it repeats, stop and
+      report it to the maintainers. Never edit the hash or skip the check to
+      get past it.
     frequency: 0
     last_seen: null
 
@@ -96,18 +104,46 @@ issues:
     frequency: 0
     last_seen: null
 
-  - id: windows-vst3-folder-access-denied
-    symptom: On Windows, copying the plugin into C:\Program Files\Common Files\VST3 fails with "access denied", or a build that copies there fails
+  - id: windows-vst3-copy-failed
+    symptom: On Windows the build fails while copying the plugin, or copying into C:\Program Files\Common Files\VST3 says "access denied"
     detect:
       - "Access is denied"
-      - "Common Files\\VST3"
+      - "being used by another process"
       - "MSB3073"
     fix: |
-      That folder needs administrator rights. Builds must not copy there:
-      COPY_PLUGIN_AFTER_BUILD should be ${PLUGIN_AUTO_INSTALL}, which
-      juce-setup.cmake turns off on Windows. Ask the user to drag the .vst3 from
-      build\<PluginName>_artefacts\Release\VST3\ into the folder and approve
-      the Windows permission prompt.
+      Builds install into the per-user folder %LOCALAPPDATA%\Programs\Common\VST3
+      (juce-setup.cmake sets JUCE_VST3_COPY_DIR), which needs no administrator.
+      If that copy fails, a DAW usually has the plugin open: quit the DAW and
+      build again. In ChatGPT/Codex, the app may also need permission to write
+      outside the project folder.
+      C:\Program Files\Common Files\VST3 needs administrator rights; only copy
+      there by hand, as a last resort, and never make the build copy there.
+    frequency: 0
+    last_seen: null
+
+  - id: au-code-identifiers-invalid
+    symptom: CMake configure fails with "AudioUnit plugin code identifiers invalid!"
+    detect:
+      - "plugin code identifiers invalid"
+    fix: |
+      PLUGIN_MANUFACTURER_CODE and PLUGIN_CODE must each be one capital letter
+      followed by three lowercase letters (for example Qzrk). Fix them in the
+      identity block at the top of the plugin's CMakeLists.txt.
+    frequency: 0
+    last_seen: null
+
+  - id: plugin-identity-problem
+    symptom: CMake configure stops with "PLUGIN IDENTITY PROBLEM"
+    detect:
+      - "PLUGIN IDENTITY PROBLEM"
+    fix: |
+      juce-setup.cmake found a clash or unsupported character: a copy still
+      using a starter's codes (Ycmp, Stfx, Stsy), a product name or code pair
+      already used by another plugin in plugins/, a folder name that differs
+      from project(), or characters outside the allowed set. The message lists
+      each problem; fix them in the identity block. If the plugin was already
+      used in songs, warn the user first: new codes or a new product name make
+      DAWs treat it as a different plugin.
     frequency: 0
     last_seen: null
 
@@ -154,7 +190,7 @@ issues:
       DAWs also load plugins at startup, so quit and reopen the DAW after every rebuild.
       Confirm install path:
         - Mac: `ls ~/Library/Audio/Plug-Ins/{VST3,Components}/ | grep "<DisplayName>"`
-        - Windows: `Get-ChildItem "C:\Program Files\Common Files\VST3"` (copied by hand, not by the build)
+        - Windows: `Get-ChildItem "$env:LOCALAPPDATA\Programs\Common\VST3"` (the per-user folder the build installs to; in Ableton Live, add it with "Use VST3 Plug-In Custom Folder" if Live doesn't list the plugin)
     frequency: 0
     last_seen: null
 

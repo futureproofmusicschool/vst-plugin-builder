@@ -113,7 +113,8 @@ or resume a specific stage:
 
 **What you get:**
 - Mac: VST3 copied to `~/Library/Audio/Plug-Ins/VST3/` and AU to `~/Library/Audio/Plug-Ins/Components/` (the Command Line Tools are enough; full Xcode is not needed)
-- Windows: the `.vst3` in the build folder, which you drag into `C:\Program Files\Common Files\VST3` (Windows asks for permission)
+- Windows: VST3 copied to `%LOCALAPPDATA%\Programs\Common\VST3`, the per-user VST3 folder (no administrator needed). If your DAW doesn't scan it, add it as a custom VST3 folder (in Ableton Live: "Use VST3 Plug-In Custom Folder")
+- Quit your DAW before building: on Windows the install fails while the plugin is open
 - Standalone app in the build directory
 
 **After deploying:**

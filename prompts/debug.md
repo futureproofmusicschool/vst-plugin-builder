@@ -68,7 +68,7 @@ Pick the category from Step 1. Walk these checks in order. Stop when the symptom
 1. Confirm the artifact exists at the install path:
    - Mac VST3: `ls ~/Library/Audio/Plug-Ins/VST3/[DisplayName].vst3`
    - Mac AU: `ls ~/Library/Audio/Plug-Ins/Components/[DisplayName].component`
-   - Windows VST3: `Get-ChildItem "C:\Program Files\Common Files\VST3\[DisplayName].vst3"` (Windows builds are not copied there automatically; the user drags the `.vst3` in)
+   - Windows VST3: `Get-ChildItem "$env:LOCALAPPDATA\Programs\Common\VST3\[DisplayName].vst3"` (the per-user folder the build installs to; if the DAW doesn't scan it, add it as a custom VST3 folder)
 2. Check the two 4-character codes in `CMakeLists.txt` are not shared with another installed plugin.
 3. Restart the DAW and trigger a rescan (Logic: Plug-in Manager > Reset & Rescan Selection; Ableton: Settings > Plug-Ins > Rescan, holding Option on Mac or Alt on Windows for a full rescan).
 4. Run `pluginval --strictness-level 5 --validate <path>` — many "won't load" issues surface here.

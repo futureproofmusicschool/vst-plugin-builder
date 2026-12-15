@@ -9,7 +9,7 @@ Briefly explain what's happening at each step. The user should finish this phase
 Specific moments to teach:
 
 - **Plugin formats:** "AU is Apple's format, Mac only: Logic Pro and GarageBand only load AU. VST3 works in most other DAWs on Mac and Windows (Ableton, FL Studio, Cubase, Reaper and more). Standalone is a regular app you can run without a DAW, useful for testing on its own."
-- **Install locations:** "DAWs look for plugins in specific folders. On a Mac we install to `~/Library/Audio/Plug-Ins/`, your personal folder, so no admin password is needed. On Windows the VST3 folder is `C:\Program Files\Common Files\VST3`, which needs administrator permission, so you drag the plugin in yourself and approve the prompt."
+- **Install locations:** "DAWs look for plugins in specific folders. We install into your personal folders, so no admin password is needed: on a Mac `~/Library/Audio/Plug-Ins/`, on Windows `%LOCALAPPDATA%\Programs\Common\VST3`, the per-user VST3 folder Steinberg defines. The all-users folders (`/Library/Audio/Plug-Ins/`, `C:\Program Files\Common Files\VST3`) need an administrator."
 - **Rescanning:** "DAWs load plugins when they start, and many keep a list of what they found. After a rebuild, quit and reopen the DAW, and rescan if the plugin is new."
 - **Signing on a Mac:** "macOS only runs signed code. Plugins built on this Mac get a basic signature from Apple's tools automatically, which is enough on this computer; full Xcode is not needed. To give the plugin to other people you need an Apple Developer ID signature, covered in `/installer`."
 
@@ -28,7 +28,7 @@ Delete the plugin's `build` folder first (Mac: `rm -rf build`; Windows PowerShel
 ```bash
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release --output-on-failure   # if the plugin has tests
 ```
 
@@ -63,14 +63,11 @@ ls -la ~/Library/Audio/Plug-Ins/VST3/ | grep "[DisplayName]"
 ls -la ~/Library/Audio/Plug-Ins/Components/ | grep "[DisplayName]"
 ```
 
-**Windows:** the build never copies (the folder needs administrator rights, and a build that tried would fail). Open both folders for the user and ask them to drag the `.vst3` folder across, approving the Windows permission prompt:
+**Windows:** with `PLUGIN_AUTO_INSTALL` on (the default), the build copies the VST3 to the per-user folder, no administrator needed:
 
-```powershell
-explorer.exe "plugins\[PluginName]\build\[PluginName]_artefacts\Release\VST3"
-explorer.exe "C:\Program Files\Common Files\VST3"
-```
+- **VST3:** `%LOCALAPPDATA%\Programs\Common\VST3\[DisplayName].vst3`
 
-Then verify: `Get-ChildItem "C:\Program Files\Common Files\VST3\[DisplayName].vst3"`.
+Verify: `Get-ChildItem "$env:LOCALAPPDATA\Programs\Common\VST3\[DisplayName].vst3"`. The copy fails if a DAW has the plugin open: quit the DAW first. If the DAW doesn't scan that folder, add it as a custom VST3 folder (Ableton Live: "Use VST3 Plug-In Custom Folder"). Last resort: copy it into `C:\Program Files\Common Files\VST3`, which needs an administrator password on a standard account.
 
 ### Step 4: Pre-shipping checklist
 
@@ -101,7 +98,7 @@ Print:
 Installed to:
   Mac VST3:     ~/Library/Audio/Plug-Ins/VST3/[DisplayName].vst3
   Mac AU:       ~/Library/Audio/Plug-Ins/Components/[DisplayName].component
-  Windows VST3: C:\Program Files\Common Files\VST3\[DisplayName].vst3 (copied by hand)
+  Windows VST3: %LOCALAPPDATA%\Programs\Common\VST3\[DisplayName].vst3
 
 To test:
   1. Open your DAW (Ableton, Logic, etc.)
@@ -111,7 +108,7 @@ To test:
 
 To rebuild after changes:
   cd plugins/[PluginName] && cmake --build build --config Release
-  (then restart the DAW; on Windows copy the new .vst3 over the old one first)
+  (quit the DAW first, then reopen it after the build)
 ```
 
 ### Step 6: Update `status.json`

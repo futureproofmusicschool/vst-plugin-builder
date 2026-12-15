@@ -24,10 +24,11 @@ SOFTWARE.
 
 Note on third-party licenses:
 
-- JUCE is included as a git submodule and is licensed separately under
-  GPLv3 / commercial dual-license. See JUCE/LICENSE.md and
-  https://juce.com/legal/juce-8-licence/ before distributing any plugin
-  built with JUCE.
+- JUCE is included as a git submodule (or downloaded by juce-setup.cmake)
+  and is licensed separately: dual-licensed under the AGPLv3 and the JUCE 8
+  licence, which has a free Starter tier and paid tiers. See
+  JUCE/LICENSE.md and https://juce.com/legal/juce-8-licence/ before
+  distributing any plugin built with JUCE.
 
 - Bundled fonts in resources/fonts/ (Panchang, Satoshi) are distributed
   by Indian Type Foundry under their own terms. Verify current licensing

@@ -13,7 +13,7 @@ This workspace uses CMake, not Projucer. Every plugin has its own `CMakeLists.tx
 ```bash
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ```
 
 The same commands work on Windows with CMake from Visual Studio Build Tools (it may need its full path; see `START-HERE.md`).
@@ -42,7 +42,7 @@ juce_add_plugin(PluginName
     NEEDS_MIDI_INPUT         FALSE
     NEEDS_MIDI_OUTPUT        FALSE
     IS_MIDI_EFFECT           FALSE
-    COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}   # Mac on, Windows off
+    COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}   # per-user install, see juce-setup.cmake
 )
 
 juce_generate_juce_header(PluginName)
@@ -185,7 +185,7 @@ The 4-character `PLUGIN_CODE` must be unique across all your plugins. Use meanin
 
 ### 3. COPY_PLUGIN_AFTER_BUILD
 
-Set it to `${PLUGIN_AUTO_INSTALL}`, never a plain `TRUE`. `juce-setup.cmake` turns that on for Mac (copies into `~/Library/Audio/Plug-Ins/`, no admin needed) and off for Windows, where the default VST3 folder `C:\Program Files\Common Files\VST3` needs administrator rights and a copying build fails for a normal user. On Windows, copy the `.vst3` by hand. Override with `-DPLUGIN_AUTO_INSTALL=OFF` (or `ON`) when configuring.
+Set it to `${PLUGIN_AUTO_INSTALL}`, never a plain `TRUE`. `juce-setup.cmake` installs into per-user folders so no administrator is needed: on a Mac `~/Library/Audio/Plug-Ins/`, on Windows `%LOCALAPPDATA%\Programs\Common\VST3` (it sets `JUCE_VST3_COPY_DIR`, because JUCE's Windows default, `C:\Program Files\Common Files\VST3`, needs administrator rights and a copying build would fail for a normal user). Turn it off with `-DPLUGIN_AUTO_INSTALL=OFF`. On Windows the copy fails while a DAW has the plugin open, so quit the DAW before building.
 
 ### 4. Build Directory
 
@@ -283,7 +283,7 @@ Replace `[PluginName]` in both files. Then build and run:
 ```bash
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release --parallel
+cmake --build build --config Release --parallel 4
 ctest --test-dir build -C Release --output-on-failure
 ```
 
