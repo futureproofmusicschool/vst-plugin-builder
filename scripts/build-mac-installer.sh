@@ -23,9 +23,9 @@ fi
 
 # Extract metadata from CMakeLists.txt
 VERSION=$(grep -o 'VERSION [0-9]\+\.[0-9]\+\.[0-9]\+' "$CMAKE_FILE" | head -1 | awk '{print $2}')
-DISPLAY_NAME=$(grep 'PRODUCT_NAME' "$CMAKE_FILE" | sed 's/.*PRODUCT_NAME[[:space:]]*"\([^"]*\)".*/\1/')
-COMPANY_NAME=$(grep 'COMPANY_NAME' "$CMAKE_FILE" | sed 's/.*COMPANY_NAME[[:space:]]*"\([^"]*\)".*/\1/')
-BUNDLE_ID=$(grep 'BUNDLE_ID' "$CMAKE_FILE" | sed 's/.*BUNDLE_ID[[:space:]]*"\([^"]*\)".*/\1/')
+DISPLAY_NAME=$(grep -E 'PRODUCT_NAME[[:space:]]+"' "$CMAKE_FILE" | head -1 | sed 's/.*PRODUCT_NAME[[:space:]]*"\([^"]*\)".*/\1/')
+COMPANY_NAME=$(grep -E 'COMPANY_NAME[[:space:]]+"' "$CMAKE_FILE" | head -1 | sed 's/.*COMPANY_NAME[[:space:]]*"\([^"]*\)".*/\1/')
+BUNDLE_ID=$(grep -E 'BUNDLE_ID[[:space:]]+"' "$CMAKE_FILE" | head -1 | sed 's/.*BUNDLE_ID[[:space:]]*"\([^"]*\)".*/\1/')
 
 VERSION="${VERSION:-1.0.0}"
 DISPLAY_NAME="${DISPLAY_NAME:-$PLUGIN}"
@@ -64,7 +64,7 @@ if [ ! -d "$ARTIFACTS/VST3/${DISPLAY_NAME}.vst3" ]; then
     echo "Error: Build artifacts not found. Building now..."
     cd "$PLUGIN_DIR"
     rm -rf build
-    cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+    cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
     cmake --build build --config Release
     cd - > /dev/null
 fi

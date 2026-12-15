@@ -4,7 +4,10 @@ on:
   pull_request:
     paths:
       - 'plugins/**'
+      - 'shared/**'
+      - 'juce-setup.cmake'
       - 'JUCE/**'
+      - '.gitmodules'
       - 'templates/**'
       - 'rules/juce-patterns.md'
       - '.github/workflows/plugin-ci.yml'
@@ -12,7 +15,10 @@ on:
     branches: [main]
     paths:
       - 'plugins/**'
+      - 'shared/**'
+      - 'juce-setup.cmake'
       - 'JUCE/**'
+      - '.gitmodules'
       - 'templates/**'
       - 'rules/juce-patterns.md'
       - '.github/workflows/plugin-ci.yml'
@@ -24,6 +30,13 @@ permissions:
 concurrency:
   group: plugin-ci-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
+
+env:
+  # Official Tracktion release. The checksums were computed from the v1.0.4
+  # release assets; update all three together when moving to a newer pluginval.
+  PLUGINVAL_VERSION: v1.0.4
+  PLUGINVAL_SHA256_MACOS: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+  PLUGINVAL_SHA256_WINDOWS: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
 
 jobs:
   discover:
@@ -47,13 +60,16 @@ jobs:
           echo "json=$json" >> "$GITHUB_OUTPUT"
 
   build:
-    name: Build ${{ matrix.plugin }} (macOS)
+    name: ${{ matrix.plugin }} (${{ matrix.os }})
     needs: discover
-    runs-on: macos-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        os: [macos-latest, windows-latest]
         plugin: ${{ fromJSON(needs.discover.outputs.plugins) }}
+    env:
+      PLUGIN: ${{ matrix.plugin }}
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
         with:
@@ -63,26 +79,94 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          plugin_dir="plugins/${{ matrix.plugin }}"
-          build_dir="$RUNNER_TEMP/${{ matrix.plugin }}-build"
+          build_dir="$RUNNER_TEMP/$PLUGIN-build"
 
-          cmake -S "$plugin_dir" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release
-          cmake --build "$build_dir" --config Release --parallel 2
+          # Never copy into the runner's plugin folders; pluginval reads the build output.
+          cmake -S "plugins/$PLUGIN" -B "$build_dir" -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF
+          cmake --build "$build_dir" --config Release --parallel 4
 
-          if test -f "$plugin_dir/tests/CMakeLists.txt"; then
+          if test -f "plugins/$PLUGIN/tests/CMakeLists.txt"; then
             ctest --test-dir "$build_dir" --build-config Release --output-on-failure
           fi
+
+      - name: Download pluginval
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            asset=pluginval_macOS.zip; sum="$PLUGINVAL_SHA256_MACOS"
+          else
+            asset=pluginval_Windows.zip; sum="$PLUGINVAL_SHA256_WINDOWS"
+          fi
+          curl -fsSL -o "$asset" "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/$asset"
+          if command -v sha256sum > /dev/null; then
+            echo "$sum  $asset" | sha256sum -c -
+          else
+            echo "$sum  $asset" | shasum -a 256 -c -
+          fi
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            unzip -q -o "$asset" -d pluginval
+          else
+            powershell -NoProfile -Command "Expand-Archive -Path '$asset' -DestinationPath pluginval -Force"
+          fi
+
+      - name: Run pluginval (strictness 5)
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          vst3s=("$RUNNER_TEMP/$PLUGIN-build/${PLUGIN}_artefacts/Release/VST3/"*.vst3)
+          test "${#vst3s[@]}" -eq 1 || { echo "::error::Expected one VST3, found ${#vst3s[@]}"; exit 1; }
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            pv="$RUNNER_TEMP/pluginval/pluginval.app/Contents/MacOS/pluginval"
+          else
+            pv="$RUNNER_TEMP/pluginval/pluginval.exe"
+          fi
+          "$pv" --strictness-level 5 --validate-in-process --validate "${vst3s[0]}"
+
+  no-git-copy:
+    # A student who uses "Download ZIP" gets no .git folder and an empty JUCE
+    # folder. This proves that kind of copy still configures, builds and tests.
+    name: Download ZIP copy builds StarterEffect
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0  # v7.0.0
+
+      - name: Make a copy with no .git and no JUCE
+        shell: bash
+        run: |
+          set -euo pipefail
+          copy="$RUNNER_TEMP/zip-copy"
+          mkdir -p "$copy"
+          git archive --format=tar HEAD | tar -x -C "$copy"
+          test ! -e "$copy/.git"
+          test ! -e "$copy/JUCE/CMakeLists.txt"
+          test ! -e "$copy/build"
+
+      - name: Build and test StarterEffect
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/zip-copy/plugins/StarterEffect"
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF
+          cmake --build build --config Release --parallel 4
+          ctest --test-dir build --build-config Release --output-on-failure
+          ls -d ../../build/juce-*/modules
+          ls "build/StarterEffect_artefacts/Release/VST3"
 
   result:
     name: Plugin CI
     if: always()
-    needs: [discover, build]
+    needs: [discover, build, no-git-copy]
     runs-on: ubuntu-latest
     steps:
-      - name: Confirm every plugin passed
+      - name: Confirm every job passed
         env:
           DISCOVER_RESULT: ${{ needs.discover.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          NO_GIT_RESULT: ${{ needs.no-git-copy.result }}
         run: |
           test "$DISCOVER_RESULT" = success
           test "$BUILD_RESULT" = success
+          test "$NO_GIT_RESULT" = success

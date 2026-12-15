@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       plugin_name:
-        description: 'Plugin directory name (e.g. ReverbATron, underwater)'
+        description: 'Plugin folder name under plugins/ (e.g. StarterEffect, ReverbATron)'
         required: true
         type: string
   push:
@@ -17,6 +17,11 @@ env:
   # For tag pushes, extract plugin name from tag (e.g. v1.0.0-ReverbATron)
   # For manual runs, use the input
   PLUGIN_NAME: ${{ github.event.inputs.plugin_name || '' }}
+  # Official Tracktion pluginval release. Checksums computed from the v1.0.4
+  # release assets; update all three together when moving to a newer version.
+  PLUGINVAL_VERSION: v1.0.4
+  PLUGINVAL_SHA256_MACOS: 3c4c533bda0c5059eea3ddaea752d757ee2025041f0f47e6bcb0e87f6082b29f
+  PLUGINVAL_SHA256_WINDOWS: c08e61ce3b96db41636f8ec7e76f4c7e2c13ebdac7fa1b5a1f52b4f32ec715ab
 
 jobs:
   # Resolve plugin name from tag if needed
@@ -86,7 +91,7 @@ jobs:
       - name: Build plugin
         run: |
           cd plugins/$PLUGIN
-          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF
           cmake --build build --config Release
 
       - name: Run unit tests (if present)
@@ -103,12 +108,15 @@ jobs:
           ls -la "plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release/VST3/${DISPLAY_NAME}.vst3"
           ls -la "plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release/AU/${DISPLAY_NAME}.component"
 
-      - name: Install pluginval
-        run: brew install pluginval
+      - name: Download pluginval (official release, checksum verified)
+        run: |
+          curl -fsSL -o pluginval.zip "https://github.com/Tracktion/pluginval/releases/download/$PLUGINVAL_VERSION/pluginval_macOS.zip"
+          echo "$PLUGINVAL_SHA256_MACOS  pluginval.zip" | shasum -a 256 -c -
+          unzip -q -o pluginval.zip -d pluginval
 
       - name: Run pluginval (strictness 5)
         run: |
-          pluginval --strictness-level 5 --validate-in-process \
+          ./pluginval/pluginval.app/Contents/MacOS/pluginval --strictness-level 5 --validate-in-process \
             --validate "plugins/$PLUGIN/build/${PLUGIN}_artefacts/Release/VST3/${DISPLAY_NAME}.vst3"
 
       - name: Create installer
@@ -195,11 +203,13 @@ jobs:
         run: |
           Get-ChildItem "plugins/$env:PLUGIN/build/${env:PLUGIN}_artefacts/Release/VST3" -Recurse
 
-      - name: Install pluginval
+      - name: Download pluginval (official release, checksum verified)
         shell: powershell
         run: |
-          $url = "https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip"
+          $url = "https://github.com/Tracktion/pluginval/releases/download/$env:PLUGINVAL_VERSION/pluginval_Windows.zip"
           Invoke-WebRequest -Uri $url -OutFile pluginval.zip
+          $hash = (Get-FileHash pluginval.zip -Algorithm SHA256).Hash.ToLower()
+          if ($hash -ne $env:PLUGINVAL_SHA256_WINDOWS) { throw "pluginval checksum mismatch: $hash" }
           Expand-Archive -Path pluginval.zip -DestinationPath pluginval -Force
 
       - name: Run pluginval (strictness 5)
