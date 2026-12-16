@@ -38,7 +38,7 @@ Design the signal processing chain. Tell the user what you're doing and why befo
 
    > "We'll need an envelope follower to track the input signal's amplitude over time. That feeds the compressor's gain reduction."
 
-3. **JUCE classes to use** — look these up via the JUCE Docs MCP server before naming them. When you propose a class, say what it does and what the alternative would have been:
+3. **JUCE classes to use**: look each one up in the JUCE header files in `JUCE/modules/` (or `build/juce-<version>/modules/` in a copy that had no JUCE folder) before naming it. Those headers match the JUCE version this repo builds with. When you propose a class, say what it does and what the alternative would have been:
 
    > "We'll use `juce::dsp::IIR::Filter` for the EQ stages because it's a stable, low-CPU implementation. The alternative would be FFT-based filtering, which is more flexible but adds latency the user would feel as input lag."
 
@@ -70,11 +70,13 @@ Read `templates/CMakeLists.txt.template` and fill in:
 - `{{IS_SYNTH}}` — TRUE/FALSE
 - `{{NEEDS_MIDI_INPUT}}` — TRUE/FALSE
 - `{{NEEDS_MIDI_OUTPUT}}` — TRUE/FALSE
-- `{{FORMATS}}` — space-separated list. Default: `AU VST3 Standalone CLAP`. Ask the user if they want to opt out of CLAP (e.g. on older JUCE versions). See `rules/juce-patterns.md` "Plugin Formats" for what each one is for.
+- `{{FORMATS}}`: space-separated list. Default: `AU VST3 Standalone`. JUCE 8 (the version this repo uses) has no CLAP support, so don't add `CLAP`. `AU` is skipped automatically on Windows. See `rules/juce-patterns.md` "Plugin Formats".
 
 Add any additional JUCE modules to `target_link_libraries`. Write the result to `plugins/[PluginName]/CMakeLists.txt`.
 
-If the user has not provided a company name yet, ask now — `COMPANY_NAME`, manufacturer code (`PLUGIN_MANUFACTURER_CODE`, 4 chars), and bundle ID prefix. There are no defaults.
+If the user has not provided a company name yet, ask now: `COMPANY_NAME`, manufacturer code (`PLUGIN_MANUFACTURER_CODE`) and bundle ID prefix. There are no defaults. Both 4-character codes are one capital letter followed by three lowercase letters, chosen randomly so they don't clash with anyone else's plugins (see `rules/plugin-conventions.md`).
+
+The template includes `juce-setup.cmake` from the repo root, which finds or downloads JUCE, installs builds into the per-user plugin folders (`PLUGIN_AUTO_INSTALL`), and checks the plugin's identity (codes, names) when configuring.
 
 ### Step 5: Save the architecture doc
 
@@ -138,11 +140,11 @@ The plugin's main `CMakeLists.txt` will pick up `tests/CMakeLists.txt` automatic
 
 ### Step 8: Verify the build
 
-Run:
+Run (Mac and Windows; on Windows use `cmake.exe` from Visual Studio Build Tools if `cmake` isn't on the path, see `START-HERE.md`):
 ```bash
 cd plugins/[PluginName]
-cmake -B build
-cmake --build build
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 4
 ```
 
 If the build fails, fix the issues before finishing. The plan is only complete when Stage 1 (empty plugin that loads) compiles successfully.
@@ -152,13 +154,13 @@ If the build fails, fix the issues before finishing. The plan is only complete w
 Update `plugins/[PluginName]/status.json` (create it if missing — see `rules/status-schema.md`):
 
 - Set `phase` to `"plan_complete"`.
-- Set `formats` to the array form of `{{FORMATS}}` (e.g. `["AU", "VST3", "Standalone", "CLAP"]`).
+- Set `formats` to the array form of `{{FORMATS}}` (e.g. `["AU", "VST3", "Standalone"]`).
 - Update `last_build` with the result of Step 8.
 
 Failure to update `status.json` is non-blocking — log and continue.
 
 ## Notes
 
-- Use the JUCE Docs MCP server to verify class names and method signatures. Do not guess.
-- Reference `plugins/underwater/` as an example of a working plugin structure.
+- Verify class names and method signatures in the JUCE header files in `JUCE/modules/` (or `build/juce-<version>/modules/` in a copy that had no JUCE folder). Do not guess.
+- Reference `plugins/StarterEffect/` and `plugins/StarterSynth/` (simplest, with tests and a safety stage) or `plugins/underwater/` as examples of a working plugin structure.
 - Keep the architecture doc concise. It's a reference, not a textbook.

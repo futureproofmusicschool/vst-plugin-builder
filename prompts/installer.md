@@ -2,6 +2,10 @@
 
 Create a macOS `.pkg` installer for a built plugin. The installer places VST3 and AU files in the system-wide plugin directories so any user/DAW on the machine can find them.
 
+Signing and notarization need a paid Apple Developer account and two Developer ID certificates. The tools themselves (`codesign`, `pkgbuild`, `productbuild`, `productsign`, `xcrun notarytool`, `xcrun stapler`) all come with the Command Line Tools; full Xcode is not needed.
+
+**On Windows**, or to get both installers without signing anything, see "Windows installer" at the end of this file.
+
 ## Teach as you go
 
 Briefly explain code signing and notarization as you do it. The user should leave understanding *why* macOS rejects unsigned plugins by default — this is the question every plugin developer eventually has to answer.
@@ -212,9 +216,35 @@ The installer uses system-wide paths (not per-user `~/Library`) so all user acco
 
 ## Notes
 
-- `pkgbuild`, `productbuild`, and `productsign` are included with Xcode Command Line Tools.
+- `pkgbuild`, `productbuild`, `productsign`, `notarytool` and `stapler` are all available with the Command Line Tools alone (checked on macOS 15).
 - Plugin binaries are signed with Developer ID Application; the `.pkg` is signed with Developer ID Installer.
 - After notarization and stapling, users will not see Gatekeeper warnings.
 - The `installer/` directory inside each plugin is gitignored — installers are build artifacts, not source.
 - Only VST3 and AU are included. The Standalone app is not packaged because users don't typically need it installed system-wide.
 - For **cross-platform builds** (Mac + Windows), use the GitHub Actions workflow at `.github/workflows/build-installer.yml`. Trigger it manually or push a tag like `v1.0.0-PluginName`.
+
+## Windows installer
+
+Windows installers are `.exe` files made with [Inno Setup](https://jrsoftware.org/isinfo.php) from `templates/installer.iss.template`. The installer copies the `.vst3` into `C:\Program Files\Common Files\VST3\` and asks for administrator permission when it runs.
+
+**Easiest: let GitHub build it.** The workflow `.github/workflows/build-installer.yml` builds the plugin on GitHub's Mac and Windows machines, runs its tests and pluginval, and produces both an unsigned Mac `.pkg` and an unsigned Windows `.exe`. Run it from the Actions tab ("Build Plugin Installers", Run workflow, enter the plugin folder name), or push a tag like `v1.0.0-PluginName` to also create a GitHub Release.
+
+**Locally on Windows:**
+
+1. Build in Release (see `prompts/deploy.md`).
+2. Install Inno Setup 6 (`winget install --id JRSoftware.InnoSetup --exact`, or from jrsoftware.org).
+3. In PowerShell, from the repo root, fill the template and compile it (the same steps the workflow runs):
+
+   ```powershell
+   $env:PLUGIN = "[PluginName]"; $env:DISPLAY_NAME = "[DisplayName]"; $env:VERSION = "[VERSION]"
+   $env:COMPANY_NAME = "[COMPANY_NAME]"; $env:BUNDLE_ID = "[BUNDLE_ID]"
+   $dir = "plugins/$env:PLUGIN/installer"
+   New-Item -ItemType Directory -Force -Path $dir | Out-Null
+   Copy-Item -Recurse -Force -LiteralPath "plugins/$env:PLUGIN/build/$($env:PLUGIN)_artefacts/Release/VST3/$($env:DISPLAY_NAME).vst3" -Destination "$dir/"
+   python scripts/fill-template.py inno templates/installer.iss.template "$dir/installer.iss"
+   & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "$dir/installer.iss"
+   ```
+
+   `scripts/fill-template.py` fills every placeholder, including `AppId` (the bundle id plus `.vst3`, so each plugin gets its own stable id and a newer version upgrades the old one), and escapes the names for Inno Setup. It needs Python; the GitHub workflow is the easier route.
+
+The result is `plugins/[PluginName]/installer/[PluginName]-Installer-Windows.exe`. It is not code-signed, so Windows SmartScreen shows "Windows protected your PC" until the user clicks More info, then Run anyway. Signing it needs a Windows code-signing certificate, which this repo does not set up.

@@ -1,17 +1,14 @@
 # VST Plugin Builder Workflow
 
-How to go from idea to installed plugin, step by step.
+How to go from idea to installed plugin with the five phases. This is the long path, for experienced users and for ambitious plugins.
+
+**New to coding?** Start with [START-HERE.md](START-HERE.md) instead: open this folder in the Claude or ChatGPT desktop app and ask for help making a plugin. The AI follows that guide.
 
 ---
 
 ## Quick Start
 
-```
-cd ~/Documents/GitHub/vst-plugin-builder
-claude
-```
-
-Then follow the four phases below.
+Open this folder in Claude Code (terminal or desktop app) and run the phases below. Other agents: see [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -60,7 +57,7 @@ or
 
 **Tips:**
 - If you have opinions about specific DSP approaches, share them.
-- Claude uses the JUCE Docs MCP server to look up real APIs, so the architecture will reference actual JUCE classes.
+- Claude checks real JUCE class signatures in the JUCE headers on disk, so the architecture references actual JUCE classes.
 
 **When you're done:** You have a compiling project. Move to Phase 3.
 
@@ -112,15 +109,16 @@ or resume a specific stage:
 /deploy YourPlugin
 ```
 
-**What happens:** Clean Release build, installs to your system plugin directories.
+**What happens:** Clean Release build, then install into your plugin folders.
 
 **What you get:**
-- VST3 installed to `~/Library/Audio/Plug-Ins/VST3/`
-- AU installed to `~/Library/Audio/Plug-Ins/Components/` (requires full Xcode)
+- Mac: VST3 copied to `~/Library/Audio/Plug-Ins/VST3/` and AU to `~/Library/Audio/Plug-Ins/Components/` (the Command Line Tools are enough; full Xcode is not needed)
+- Windows: VST3 copied to `%LOCALAPPDATA%\Programs\Common\VST3`, the per-user VST3 folder (no administrator needed). If your DAW doesn't scan it, add it as a custom VST3 folder (in Ableton Live: "Use VST3 Plug-In Custom Folder")
+- Quit your DAW before building: on Windows the install fails while the plugin is open
 - Standalone app in the build directory
 
 **After deploying:**
-1. Open your DAW
+1. Turn your monitors down, then open (or restart) your DAW
 2. Rescan plugins if needed
 3. Find your plugin under your company name (set in `CMakeLists.txt`)
 4. Test on a track
@@ -129,10 +127,10 @@ or resume a specific stage:
 
 ## Validation (Optional but Recommended)
 
-If you have pluginval installed (`brew install pluginval`), you can validate at any point after a successful build:
+pluginval is free from https://github.com/Tracktion/pluginval/releases (on a Mac the program is inside `pluginval.app/Contents/MacOS/`; on Windows it is `pluginval.exe`). Validate at any point after a successful build:
 
 ```bash
-pluginval --validate ~/Library/Audio/Plug-Ins/VST3/YourPlugin.vst3
+pluginval --strictness-level 5 --validate "plugins/YourPlugin/build/YourPlugin_artefacts/Release/VST3/Your Plugin.vst3"
 ```
 
 This catches issues that might not show up in normal use:
@@ -173,14 +171,15 @@ cd plugins/YourPlugin
 cmake --build build --config Release
 ```
 
-Or for a clean rebuild:
+For a clean rebuild, delete the plugin's `build` folder first, then:
 
 ```bash
 cd plugins/YourPlugin
-rm -rf build
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --config Release
 ```
+
+These work on Mac and Windows. On Windows, CMake comes with Visual Studio Build Tools and may need its full path (see START-HERE.md).
 
 ---
 
@@ -215,15 +214,16 @@ Total time depends on complexity, but a simple effect can go from idea to instal
 ## Troubleshooting
 
 ### Plugin doesn't show up in DAW
-- Rescan plugins in your DAW's preferences
-- Check that the `.vst3` file exists: `ls ~/Library/Audio/Plug-Ins/VST3/`
+- Quit and reopen the DAW, then rescan plugins in its settings
+- Mac: check the `.vst3` exists in `~/Library/Audio/Plug-Ins/VST3/`
+- Windows: check you copied the `.vst3` into `C:\Program Files\Common Files\VST3\`
 
-### AU build fails
-- You need Xcode (full app from App Store), not just Command Line Tools
-- Check: `xcode-select -p` should show `/Applications/Xcode.app/Contents/Developer`
+### AU doesn't show up in Logic
+- Full Xcode is not needed. Check `auval -a` lists the plugin, then use Logic's Plug-in Manager > Reset & Rescan Selection
+- See `rules/known-issues.yaml`, entry `au-not-loading-mac`
 
 ### Build fails with CMake errors
-- Make sure JUCE submodule is initialized: `git submodule update --init --recursive`
+- JUCE: if the `JUCE` folder is empty, the first build downloads JUCE automatically (needs internet). If that failed, delete `build/juce-*` at the repo root and try again
 - Check CMake version: `cmake --version` (need 3.22+)
 
 ### Plugin crashes in DAW

@@ -140,5 +140,5 @@ Print a concise summary of the plugin concept and confirm the user is happy befo
 
 - This is a creative, conversational phase. Don't rush.
 - Encourage the user to describe sounds and behaviors, not implementation.
-- Use the JUCE Docs MCP server to verify feasibility of proposed features as the conversation goes.
+- When a proposed feature depends on a JUCE class, check it exists by reading the JUCE header files in `JUCE/modules/` (or `build/juce-<version>/modules/` in a copy that had no JUCE folder). Don't guess JUCE APIs.
 - Reference `rules/plugin-conventions.md` for naming standards.

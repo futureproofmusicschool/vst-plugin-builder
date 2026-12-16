@@ -23,9 +23,9 @@ fi
 
 # Extract metadata from CMakeLists.txt
 VERSION=$(grep -o 'VERSION [0-9]\+\.[0-9]\+\.[0-9]\+' "$CMAKE_FILE" | head -1 | awk '{print $2}')
-DISPLAY_NAME=$(grep 'PRODUCT_NAME' "$CMAKE_FILE" | sed 's/.*PRODUCT_NAME[[:space:]]*"\([^"]*\)".*/\1/')
-COMPANY_NAME=$(grep 'COMPANY_NAME' "$CMAKE_FILE" | sed 's/.*COMPANY_NAME[[:space:]]*"\([^"]*\)".*/\1/')
-BUNDLE_ID=$(grep 'BUNDLE_ID' "$CMAKE_FILE" | sed 's/.*BUNDLE_ID[[:space:]]*"\([^"]*\)".*/\1/')
+DISPLAY_NAME=$(grep -E '^[[:space:]]*PRODUCT_NAME[[:space:]]+"' "$CMAKE_FILE" | head -1 | sed 's/.*PRODUCT_NAME[[:space:]]*"\([^"]*\)".*/\1/')
+COMPANY_NAME=$(grep -E '^[[:space:]]*COMPANY_NAME[[:space:]]+"' "$CMAKE_FILE" | head -1 | sed 's/.*COMPANY_NAME[[:space:]]*"\([^"]*\)".*/\1/')
+BUNDLE_ID=$(grep -E '^[[:space:]]*BUNDLE_ID[[:space:]]+"' "$CMAKE_FILE" | head -1 | sed 's/.*BUNDLE_ID[[:space:]]*"\([^"]*\)".*/\1/')
 
 VERSION="${VERSION:-1.0.0}"
 DISPLAY_NAME="${DISPLAY_NAME:-$PLUGIN}"
@@ -64,8 +64,8 @@ if [ ! -d "$ARTIFACTS/VST3/${DISPLAY_NAME}.vst3" ]; then
     echo "Error: Build artifacts not found. Building now..."
     cd "$PLUGIN_DIR"
     rm -rf build
-    cmake -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
-    cmake --build build --config Release
+    MACOSX_DEPLOYMENT_TARGET=10.13 cmake -B build -DCMAKE_BUILD_TYPE=Release -DPLUGIN_AUTO_INSTALL=OFF -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+    cmake --build build --config Release --parallel 4
     cd - > /dev/null
 fi
 if [ ! -d "$ARTIFACTS/AU/${DISPLAY_NAME}.component" ]; then
@@ -101,11 +101,8 @@ pkgbuild --root "$INSTALLER_DIR/au-payload" \
 
 # Fill distribution template
 echo "[4/7] Creating distribution..."
-sed -e "s/{{DISPLAY_NAME}}/$DISPLAY_NAME/g" \
-    -e "s/{{VERSION}}/$VERSION/g" \
-    -e "s/{{COMPANY_NAME}}/$COMPANY_NAME/g" \
-    -e "s/{{BUNDLE_ID}}/$BUNDLE_ID/g" \
-    templates/distribution.xml.template > "$INSTALLER_DIR/distribution.xml"
+PLUGIN="$PLUGIN" DISPLAY_NAME="$DISPLAY_NAME" VERSION="$VERSION" COMPANY_NAME="$COMPANY_NAME" BUNDLE_ID="$BUNDLE_ID" \
+    python3 scripts/fill-template.py xml templates/distribution.xml.template "$INSTALLER_DIR/distribution.xml"
 
 # Build and sign installer
 echo "[5/7] Building and signing .pkg..."

@@ -15,7 +15,7 @@ plugins/[PluginName]/status.json
   "plugin_name": "ReverbATron",
   "phase": "implement.stage_2_dsp",
   "ui_framework": "native",
-  "formats": ["AU", "VST3", "Standalone", "CLAP"],
+  "formats": ["AU", "VST3", "Standalone"],
   "design_iterations": ["v1", "v2"],
   "last_build": {
     "result": "ok",
@@ -38,7 +38,7 @@ plugins/[PluginName]/status.json
 | `plugin_name` | string | `/dream` | PascalCase name; matches the directory under `plugins/`. |
 | `phase` | string | every skill | Current lifecycle phase. See values below. |
 | `ui_framework` | string | `/dream` | `"native"` for stock JUCE LookAndFeel. (Reserved for future WebView option.) |
-| `formats` | string[] | `/plan` | Plugin formats compiled — `"AU"`, `"VST3"`, `"Standalone"`, `"CLAP"`. |
+| `formats` | string[] | `/plan` | Plugin formats compiled: `"AU"` (Mac only), `"VST3"`, `"Standalone"`. JUCE 8 has no CLAP. |
 | `design_iterations` | string[] | `/dream` | Versions of `ui-mockup-vN.md` that exist. Latest is the active one. |
 | `last_build` | object | `/implement`, `/deploy` | Most recent build attempt. `result` is `"ok"` or `"failed"`. |
 | `last_validation` | object | `/deploy` | Most recent pluginval run. `result` is `"ok"`, `"failed"`, or `"skipped"`. |

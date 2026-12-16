@@ -16,28 +16,53 @@
 #   last_seen:  ISO date
 
 issues:
-  - id: juce-submodule-not-initialized
-    symptom: CMake can't find JUCE — "add_subdirectory given source ... which is not an existing directory"
+  - id: juce-download-failed
+    symptom: Configure stops with "JUCE DOWNLOAD FAILED" (the JUCE folder is empty or missing)
     detect:
+      - "JUCE DOWNLOAD FAILED"
       - "is not an existing directory"
-      - "add_subdirectory.*JUCE"
     fix: |
-      Run `git submodule update --init --recursive` from the repo root.
-      The JUCE/ submodule is referenced by every plugin's CMakeLists.txt.
+      juce-setup.cmake uses ./JUCE when it contains CMakeLists.txt, and otherwise
+      downloads the pinned JUCE (about 23 MB) into build/juce-<version>/ at the
+      repo root. If the download failed: first make sure the AI app was allowed
+      to use the internet for this step (ChatGPT/Codex asks), then check the
+      connection and configure again. In a git clone you can instead run
+      `git submodule update --init --recursive`.
     frequency: 0
     last_seen: null
 
-  - id: au-signing-no-xcode
-    symptom: AU plugin builds but doesn't load in Logic Pro; or build fails with "code signing" error
+  - id: juce-fingerprint-mismatch
+    symptom: Configure stops with "JUCE FINGERPRINT MISMATCH"
     detect:
-      - "code signing"
-      - "could not be code signed"
-      - "auval failed"
+      - "JUCE FINGERPRINT MISMATCH"
     fix: |
-      AU plugins require full Xcode for code signing — Command Line Tools alone
-      isn't enough. Verify `xcode-select -p` points to `/Applications/Xcode.app/...`.
-      Switch with: `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`
-      Then clean and rebuild: `rm -rf build && cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build --config Release`
+      The downloaded JUCE archive did not match the SHA-256 pinned in
+      juce-setup.cmake, so it was deleted. Retry once. If it repeats, stop and
+      report it to the maintainers. Never edit the hash or skip the check to
+      get past it.
+    frequency: 0
+    last_seen: null
+
+  - id: au-not-loading-mac
+    symptom: AU builds but Logic or GarageBand doesn't show it, or auval fails
+    detect:
+      - "auval failed"
+      - "could not be code signed"
+      - "code signing"
+    fix: |
+      Full Xcode is NOT required: with only the Command Line Tools, AUs built
+      here are ad-hoc signed by the linker and the starters pass `auval -strict`
+      (checked on macOS 15).
+      Check, in order:
+        1. The .component is in ~/Library/Audio/Plug-Ins/Components/.
+        2. `auval -a` lists it (type aufx for effects, aumu for instruments,
+           then the plugin code and manufacturer code).
+        3. The codes are one capital plus three lowercase letters and are not
+           shared with another installed plugin.
+        4. Quit and reopen Logic; if still missing, Plug-in Manager >
+           Reset & Rescan Selection.
+      A plugin built on another machine and downloaded needs a Developer ID
+      signature (prompts/installer.md); unsigned downloads are blocked by macOS.
     frequency: 0
     last_seen: null
 
@@ -68,16 +93,57 @@ issues:
     last_seen: null
 
   - id: clap-format-not-recognized
-    symptom: CMake error like "FORMATS: unknown format 'CLAP'" or "CLAP is not a valid plugin format"
+    symptom: CMake error or warning about CLAP in the FORMATS list
     detect:
-      - "unknown format.*CLAP"
-      - "not a valid plugin format"
+      - "CLAP"
     fix: |
-      Native CLAP support requires JUCE 8. If on an older JUCE version, either
-      update the JUCE submodule or drop CLAP from the FORMATS list:
+      JUCE 8, the version this repo pins, has no CLAP support. Remove CLAP from
+      the FORMATS line in the plugin's CMakeLists.txt:
         FORMATS  AU VST3 Standalone
-      JUCE 8 was released in 2024. Update with:
-        cd JUCE && git checkout master && git pull && cd ..
+      Do not move the JUCE pin to get CLAP.
+    frequency: 0
+    last_seen: null
+
+  - id: windows-vst3-copy-failed
+    symptom: On Windows the build fails while copying the plugin, or copying into C:\Program Files\Common Files\VST3 says "access denied"
+    detect:
+      - "Access is denied"
+      - "being used by another process"
+      - "MSB3073"
+    fix: |
+      Builds install into the per-user folder %LOCALAPPDATA%\Programs\Common\VST3
+      (juce-setup.cmake sets JUCE_VST3_COPY_DIR), which needs no administrator.
+      If that copy fails, a DAW usually has the plugin open: quit the DAW and
+      build again. In ChatGPT/Codex, the app may also need permission to write
+      outside the project folder.
+      C:\Program Files\Common Files\VST3 needs administrator rights; only copy
+      there by hand, as a last resort, and never make the build copy there.
+    frequency: 0
+    last_seen: null
+
+  - id: au-code-identifiers-invalid
+    symptom: CMake configure fails with "AudioUnit plugin code identifiers invalid!"
+    detect:
+      - "plugin code identifiers invalid"
+    fix: |
+      PLUGIN_MANUFACTURER_CODE and PLUGIN_CODE must each be one capital letter
+      followed by three lowercase letters (for example Qzrk). Fix them in the
+      identity block at the top of the plugin's CMakeLists.txt.
+    frequency: 0
+    last_seen: null
+
+  - id: plugin-identity-problem
+    symptom: CMake configure stops with "PLUGIN IDENTITY PROBLEM"
+    detect:
+      - "PLUGIN IDENTITY PROBLEM"
+    fix: |
+      juce-setup.cmake found a clash or unsupported character: a copy still
+      using a starter's codes (Ycmp, Stfx, Stsy), a product name or code pair
+      already used by another plugin in plugins/, a folder name that differs
+      from project(), or characters outside the allowed set. The message lists
+      each problem; fix them in the identity block. If the plugin was already
+      used in songs, warn the user first: new codes or a new product name make
+      DAWs treat it as a different plugin.
     frequency: 0
     last_seen: null
 
@@ -118,10 +184,13 @@ issues:
     fix: |
       DAWs cache plugin lists. Trigger a rescan:
         - Logic Pro: Preferences > Plug-In Manager > Reset & Rescan Selection
-        - Ableton Live: Preferences > Plug-Ins > toggle "Use VST3 Plug-In System Folders"
+        - Ableton Live: Settings (Preferences) > Plug-Ins > turn on "Use VST3 Plug-In System Folders", then Rescan (hold Option/Alt for a full rescan)
         - FL Studio: Options > Manage Plugins > Find more plugins
         - Reaper: Preferences > Plug-ins > VST > Re-scan
-      Confirm install path: `ls ~/Library/Audio/Plug-Ins/{VST3,Components}/ | grep <PluginName>`
+      DAWs also load plugins at startup, so quit and reopen the DAW after every rebuild.
+      Confirm install path:
+        - Mac: `ls ~/Library/Audio/Plug-Ins/{VST3,Components}/ | grep "<DisplayName>"`
+        - Windows: `Get-ChildItem "$env:LOCALAPPDATA\Programs\Common\VST3"` (the per-user folder the build installs to; in Ableton Live, add it with "Use VST3 Plug-In Custom Folder" if Live doesn't list the plugin)
     frequency: 0
     last_seen: null
 

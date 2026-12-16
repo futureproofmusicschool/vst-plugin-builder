@@ -1,104 +1,108 @@
-# Using VST Plugin Builder with Any Coding Agent
+# Using VST Plugin Builder with any AI agent
 
-This repo's plugin-building workflow is **agent-agnostic**. The actual instructions live in plain markdown at the repo root:
+## First: who are you talking to?
 
-- `prompts/dream.md` — concept exploration
-- `prompts/plan.md` — DSP architecture and CMake setup
-- `prompts/implement.md` — three-stage build with validation
-- `prompts/deploy.md` — install to your DAW
-- `prompts/installer.md` — package a signed, notarized `.pkg`
-- `rules/juce-patterns.md`, `rules/plugin-conventions.md`, `rules/brand.md` — JUCE conventions and styling notes that the prompts reference
+If the person is new to coding, or just asks for help making a plugin, follow
+**[START-HERE.md](START-HERE.md)**. It is the beginner path and works in any
+agent that can read files and run commands, including the ChatGPT desktop app
+(Codex) and the Claude desktop app. It needs no Node.js and no Homebrew. Git
+is only used if the person asks for checkpoints ("Save a checkpoint of this
+project"); START-HERE.md explains how.
 
-Any coding agent that can (a) read those files and (b) call shell commands and write files can drive the workflow.
+The rest of this file is for the five-phase workflow (the long path) and for
+developers. [CLAUDE.md](CLAUDE.md) has the build commands, conventions and
+project layout; they apply to every agent.
 
-The JUCE Docs MCP server in `.mcp-servers/juce-docs/` works with any [Model Context Protocol](https://modelcontextprotocol.io)-aware client — Claude Code, Cursor, Cline, Continue, Windsurf, etc. — and grounds the agent in real JUCE class signatures.
+## The five phases
+
+The instructions live in plain markdown:
+
+- `prompts/dream.md`: concept exploration
+- `prompts/plan.md`: DSP architecture and CMake setup
+- `prompts/implement.md`: three-stage build with validation
+- `prompts/deploy.md`: install to your DAW
+- `prompts/installer.md`: package a signed, notarized `.pkg`
+- `prompts/debug.md`: diagnose failures at any point
+- `rules/juce-patterns.md`, `rules/plugin-conventions.md`, `rules/brand.md`:
+  conventions the prompts refer to
+
+Any agent that can read those files, write files and run shell commands can
+drive the workflow.
+
+**Don't guess JUCE APIs.** Check real class signatures by reading the JUCE
+headers in `JUCE/modules/`, or `build/juce-<version>/modules/` in a copy that
+had no JUCE folder (see `juce-setup.cmake`).
 
 ## Tested setups
 
 | Agent | Status |
 |-------|--------|
-| **Claude Code** | First-class. Slash commands `/dream`, `/plan`, `/implement`, `/deploy`, `/installer` are wired up via `.claude/skills/` and the JUCE Docs MCP auto-loads via `.mcp.json`. |
-| Cursor | Should work — see "Cursor" below. Not regularly tested. |
-| Cline / Roo / Kilo / Continue | Should work — see "Generic agent" below. Not regularly tested. |
-| Aider | Should work via `--read prompts/*.md`. Not regularly tested. |
+| Claude Code (terminal, or the Claude desktop app) | Most tested. Slash commands `/dream`, `/plan`, `/implement`, `/deploy`, `/installer`, `/debug` come from `.claude/skills/`. |
+| ChatGPT desktop app / Codex | Reads this file. Less tested than Claude. |
+| Cursor, Cline, Continue, Windsurf, Aider | Should work by pointing them at the prompt files. Not regularly tested. |
 
 PRs adding tested support for other agents are welcome.
 
 ## Setup by agent
 
-### Claude Code (recommended)
+### Claude Code
 
-Just open the repo:
-
-```bash
-git clone --recurse-submodules <repo-url>
-cd vst-plugin-builder
-claude
-```
-
-Then run `/dream "your plugin idea"`. The MCP server, skills, and rules auto-load. Nothing else to configure.
+Open the folder and run `/dream "your plugin idea"`, or just describe what you
+want; beginners are routed to START-HERE.md by CLAUDE.md.
 
 ### Cursor
 
-Cursor reads project rules from `.cursor/rules/`. The simplest setup:
+Create `.cursor/rules/vst-plugin-builder.mdc`:
 
-1. Create `.cursor/rules/vst-plugin-builder.mdc` with this content:
+```markdown
+---
+description: VST plugin development workflow
+alwaysApply: true
+---
 
-   ```markdown
-   ---
-   description: VST plugin development workflow
-   alwaysApply: true
-   ---
+If the user is new to coding, follow START-HERE.md.
 
-   When the user asks to build, design, plan, implement, deploy, or package
-   an audio plugin, follow the instructions in the relevant file under
-   `prompts/`:
+Otherwise, when the user asks to build, design, plan, implement, deploy, or
+package an audio plugin, follow the relevant file under `prompts/`:
 
-   - "dream" / "design" / "concept" → prompts/dream.md
-   - "plan" / "architecture" → prompts/plan.md
-   - "implement" / "build" / "code" → prompts/implement.md
-   - "deploy" / "install" → prompts/deploy.md
-   - "installer" / "package" / "ship" → prompts/installer.md
+- "dream" / "design" / "concept": prompts/dream.md
+- "plan" / "architecture": prompts/plan.md
+- "implement" / "build" / "code": prompts/implement.md
+- "deploy" / "install": prompts/deploy.md
+- "installer" / "package" / "ship": prompts/installer.md
 
-   Use the conventions in rules/juce-patterns.md and rules/plugin-conventions.md.
-   ```
-
-2. Configure the JUCE Docs MCP server in Cursor's MCP settings, pointing at:
-   ```
-   .mcp-servers/juce-docs/juce-docs-mcp-server/dist/index.js
-   ```
-   (Run `cd .mcp-servers/juce-docs/juce-docs-mcp-server && npm install && npm run build` first if `dist/` doesn't exist.)
-
-3. In chat, just say "let's dream up a plugin" or "plan the underwater plugin" — Cursor will pick the right prompt file based on the rule.
+Use the conventions in rules/juce-patterns.md and rules/plugin-conventions.md.
+```
 
 ### Aider
 
 ```bash
-aider --read prompts/dream.md --read rules/juce-patterns.md --read rules/plugin-conventions.md
+aider --read START-HERE.md --read rules/juce-patterns.md --read rules/plugin-conventions.md
 ```
 
-Then in the chat: "Follow the instructions in dream.md to build a shimmer reverb concept." Switch the `--read` files when you move between phases.
+Swap in `prompts/<phase>.md` when following the five phases.
 
-### Generic agent (Cline, Continue, Windsurf, etc.)
+### Generic agent (Cline, Continue, Windsurf, ...)
 
-Drop the relevant `prompts/*.md` and `rules/*.md` files into the agent's context (most have a "files" or "context" mechanism), then ask the agent to follow them.
+Add `START-HERE.md` (beginners) or the relevant `prompts/*.md` and
+`rules/*.md` files to the agent's context and ask it to follow them.
 
-If the agent supports MCP, configure `juce-docs` from `.mcp.json` — the schema is standard.
+## Optional: JUCE Docs MCP server
 
-## Workflow phases
+`.mcp-servers/juce-docs/` contains an MCP server that looks up JUCE docs
+online. It is off by default and needs Node.js. To use it, follow
+`.mcp-servers/juce-docs/README.md` and copy `.mcp.example.json` to
+`.mcp.json`.
 
-The five phases are sequential but resumable. Each one writes its output to a known location so the next phase can pick up.
+## Workflow outputs
 
 ```
-prompts/dream.md      → plugins/<Name>/.ideas/{creative-brief,parameter-spec,ui-mockup}.md
-prompts/plan.md       → plugins/<Name>/{CMakeLists.txt, .ideas/architecture.md, Source/*}
-prompts/implement.md  → fully working plugin in plugins/<Name>/build/
-prompts/deploy.md     → installed plugin in ~/Library/Audio/Plug-Ins/
-prompts/installer.md  → signed .pkg in plugins/<Name>/installer/
+prompts/dream.md      -> plugins/<Name>/.ideas/{creative-brief,parameter-spec,ui-mockup-v1}.md
+prompts/plan.md       -> plugins/<Name>/{CMakeLists.txt, .ideas/architecture.md, Source/*}
+prompts/implement.md  -> working plugin in plugins/<Name>/build/
+prompts/deploy.md     -> plugin in the DAW's plugin folders
+prompts/installer.md  -> signed .pkg in plugins/<Name>/installer/
 ```
 
-Resume from any phase by pointing the agent at the next prompt file with the plugin name as context.
-
-## Why agent-agnostic
-
-The differentiator that matters most — the JUCE Docs MCP server — is already standard, so any MCP-aware agent gets it for free. The slash-command UX in Claude Code is convenience, not a moat. Keeping the prompts at repo root means the workflow doesn't lock you into one tool.
+Resume from any phase by pointing the agent at the next prompt file with the
+plugin name.

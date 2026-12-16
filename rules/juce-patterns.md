@@ -13,8 +13,10 @@ This workspace uses CMake, not Projucer. Every plugin has its own `CMakeLists.tx
 ```bash
 cd plugins/[PluginName]
 cmake -B build -DCMAKE_BUILD_TYPE=Release
-cmake --build build --config Release
+cmake --build build --config Release --parallel 4
 ```
+
+The same commands work on Windows with CMake from Visual Studio Build Tools (it may need its full path; see `START-HERE.md`).
 
 ### CMakeLists.txt Structure
 
@@ -24,22 +26,23 @@ Every plugin CMakeLists.txt follows this pattern:
 cmake_minimum_required(VERSION 3.22)
 project(PluginName VERSION 1.0.0)
 
-# Reference shared JUCE submodule
-add_subdirectory(../../JUCE JUCE)
+# Finds JUCE (./JUCE if present, otherwise a shared pinned download) and
+# sets PLUGIN_AUTO_INSTALL. See juce-setup.cmake at the repo root.
+include(${CMAKE_CURRENT_SOURCE_DIR}/../../juce-setup.cmake)
 
 # Define the plugin
 juce_add_plugin(PluginName
     COMPANY_NAME             "YourCompany"
     PLUGIN_MANUFACTURER_CODE Ymfg    # 4-char unique manufacturer code
     PLUGIN_CODE              Xxxx    # 4-char unique plugin code
-    FORMATS                  AU VST3 Standalone CLAP
+    FORMATS                  AU VST3 Standalone
     PRODUCT_NAME             "Plugin Name"
     BUNDLE_ID                "com.yourcompany.pluginname"
     IS_SYNTH                 FALSE
     NEEDS_MIDI_INPUT         FALSE
     NEEDS_MIDI_OUTPUT        FALSE
     IS_MIDI_EFFECT           FALSE
-    COPY_PLUGIN_AFTER_BUILD  TRUE
+    COPY_PLUGIN_AFTER_BUILD  ${PLUGIN_AUTO_INSTALL}   # per-user install, see juce-setup.cmake
 )
 
 juce_generate_juce_header(PluginName)
@@ -148,16 +151,15 @@ target_link_libraries(PluginName
 
 ## Plugin Formats
 
-The default `FORMATS` line includes `AU VST3 Standalone CLAP`:
+The default `FORMATS` line is `AU VST3 Standalone`:
 
 | Format | Hosts | Notes |
 |--------|-------|-------|
-| `AU` | Logic Pro, GarageBand | Apple-only. Requires full Xcode for code signing. |
-| `VST3` | Ableton, FL Studio, Cubase, Reaper, Bitwig, … | Cross-DAW. Works with CLT alone. |
-| `Standalone` | (no host — runs as an app) | Useful for testing and live use. |
-| `CLAP` | Bitwig, Reaper, FL Studio, MultitrackStudio | Modern open standard. Native in JUCE 8. |
+| `AU` | Logic Pro, GarageBand | Mac only; skipped automatically on Windows. Builds and passes `auval` with the Command Line Tools alone (no full Xcode). |
+| `VST3` | Ableton, FL Studio, Cubase, Reaper, Bitwig, and more | Mac and Windows. |
+| `Standalone` | (no host, runs as an app) | Useful for testing and live use. |
 
-If a target JUCE version doesn't recognize `CLAP` in `FORMATS`, drop it from the list — VST3 and AU cover most users. CLAP is the right choice when targeting Bitwig users or wanting per-voice modulation.
+**No CLAP.** JUCE 8, the version this repo pins, has no CLAP support; `CLAP` is not a valid `FORMATS` value here. Don't add it, and don't move the JUCE pin to get it.
 
 ---
 
@@ -183,7 +185,7 @@ The 4-character `PLUGIN_CODE` must be unique across all your plugins. Use meanin
 
 ### 3. COPY_PLUGIN_AFTER_BUILD
 
-Set to `TRUE` to auto-install plugins to the system plugin directory after building. This means your DAW will see them immediately.
+Set it to `${PLUGIN_AUTO_INSTALL}`, never a plain `TRUE`. `juce-setup.cmake` installs into per-user folders so no administrator is needed: on a Mac `~/Library/Audio/Plug-Ins/`, on Windows `%LOCALAPPDATA%\Programs\Common\VST3` (it sets `JUCE_VST3_COPY_DIR`, because JUCE's Windows default, `C:\Program Files\Common Files\VST3`, needs administrator rights and a copying build would fail for a normal user). Turn it off with `-DPLUGIN_AUTO_INSTALL=OFF`. On Windows the copy fails while a DAW has the plugin open, so quit the DAW before building.
 
 ### 4. Build Directory
 
@@ -197,9 +199,7 @@ Never build in the source directory.
 
 ### 5. Xcode vs Command Line Tools
 
-- **CLT only:** Can build VST3 and Standalone
-- **Full Xcode:** Required for AU plugins (code signing)
-- If AU build fails, check: `xcode-select -p` should point to `/Applications/Xcode.app/Contents/Developer`
+The Command Line Tools are enough for VST3, AU and Standalone. Observed on macOS 15 with no Xcode installed: all three built, the linker ad-hoc signed them, and both starter AUs passed `auval -strict`. Full Xcode is only needed for the Xcode generator (`-G Xcode`) and AUv3. Distributing to other people needs an Apple Developer ID signature (see `prompts/installer.md`), which is about certificates, not Xcode.
 
 ### 6. DSP in processBlock
 
@@ -210,24 +210,25 @@ Never build in the source directory.
 
 ---
 
-## JUCE Docs MCP Server
+## Looking up JUCE APIs
 
-This workspace includes a JUCE Docs MCP server that provides access to JUCE C++ class documentation. Use it to look up:
-- Class APIs and method signatures
-- Module contents
-- Constructor parameters
-- Inheritance hierarchies
+Don't guess JUCE APIs. Check class names, method signatures, constructors and base classes in the JUCE headers on disk:
 
-The server auto-loads when Claude Code opens this repo (configured in `.mcp.json`).
+- `JUCE/modules/` when the JUCE submodule is checked out, or
+- `build/juce-<version>/modules/` at the repo root, which `juce-setup.cmake` creates on the first build of a copy that had no JUCE folder.
+
+Search the modules folder for the class definition, for example `class AudioBuffer` (found in `juce_audio_basics/buffers/juce_AudioSampleBuffer.h`), then read the methods you need. These headers match the exact JUCE version this repo builds with.
+
+An optional JUCE Docs MCP server (`.mcp-servers/juce-docs/`) can look up the online docs instead. It is off by default and needs Node.js; see its README.
 
 ---
 
 ## Plugin Validation
 
-If pluginval is installed (`brew install pluginval`), validate after building:
+pluginval is free from Tracktion's official releases: https://github.com/Tracktion/pluginval/releases (CI pins v1.0.4 with SHA-256 checks). On a Mac the program is `pluginval.app/Contents/MacOS/pluginval`; on Windows it is `pluginval.exe`. Validate after building:
 
 ```bash
-pluginval --validate plugins/[PluginName]/build/[PluginName]_artefacts/VST3/[PluginName].vst3
+pluginval --strictness-level 5 --validate "plugins/[PluginName]/build/[PluginName]_artefacts/Release/VST3/[DisplayName].vst3"
 ```
 
 This catches common issues:
@@ -236,13 +237,18 @@ This catches common issues:
 - State save/restore failures
 - Audio buffer handling errors
 
-CI runs pluginval at strictness 5 against every build automatically — see `.github/workflows/build-installer.yml`.
+CI runs pluginval at strictness 5 against every plugin's VST3 on macOS and Windows: see `.github/workflows/plugin-ci.yml` and `.github/workflows/build-installer.yml`.
 
 ---
 
 ## Testing (DSP unit tests)
 
-Plugins can opt into Catch2-based unit tests by adding a `tests/` directory next to `Source/`. The plugin's main `CMakeLists.txt` includes `tests/CMakeLists.txt` automatically when the file exists, and CI runs `ctest` on plugins that have it.
+Plugins can opt into unit tests by adding a `tests/` directory next to `Source/`. CI runs `ctest` on every plugin that has `tests/CMakeLists.txt`.
+
+Two patterns exist in this repo:
+
+- **Starters** (`plugins/StarterEffect/tests/`, `plugins/StarterSynth/tests/`): plain C++ tests with the tiny `shared/MiniTest.h` helper, so nothing is downloaded. `DspTests` exercises the DSP classes, `SafetyTests` the shared output safety stage, and `RenderTest` loads the whole processor and renders audio at extreme settings and sample rates. Copy this pattern for beginners.
+- **Template** (`templates/tests/`): Catch2, fetched with git on first configure. The plugin's main `CMakeLists.txt` includes `tests/CMakeLists.txt` automatically when the file exists.
 
 ### Making DSP testable
 
@@ -276,12 +282,12 @@ Replace `[PluginName]` in both files. Then build and run:
 
 ```bash
 cd plugins/[PluginName]
-cmake -B build
-cmake --build build
-cd build && ctest --output-on-failure
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release --parallel 4
+ctest --test-dir build -C Release --output-on-failure
 ```
 
-The first build pulls Catch2 v3.5.0 via FetchContent — adds ~30 seconds. Subsequent builds are fast.
+The first build pulls Catch2 v3.5.0 via FetchContent, which needs git and adds about 30 seconds. Subsequent builds are fast.
 
 ### What to test
 
